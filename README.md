@@ -57,7 +57,7 @@
 
 ### 후속 질문에 어떤 내용이 들어가나요?
 
-같은 방에서 “위 내용을 표로 만들어 줘”라고 보내면 [문맥 생성기](app/context.py)가 최근 질문과 답변을 모아 현재 질문 앞에 붙입니다. 기본 범위는 직전 3턴, 문맥 본문 합계 3,000자, 조각당 최대 1,200자입니다. 전체 입력이 10,000자를 초과하면 오래된 문맥부터 줄이고 현재 질문은 유지합니다. 문맥과 인용이 없으면 현재 질문만 전달합니다.
+같은 방에서 “위 내용을 표로 만들어 줘”라고 보내면 [문맥 생성기](app/context.py)가 최근 질문과 답변을 모아 현재 질문 앞에 붙입니다. 기본 범위는 직전 3턴, 문맥 본문 합계 3,000자, 조각당 최대 1,200자입니다. 예산을 넘으면 인용, 결정·제약·기한이 담긴 문장, 최근 내용 순으로 남깁니다. 전체 입력이 10,000자를 초과하면 오래된 문맥부터 줄이고 현재 질문은 유지합니다. 문맥과 인용이 없으면 현재 질문만 전달합니다.
 
 > **수신자 확인** — 그룹에서는 다른 상대가 쓴 답변도 다음 질문에 포함될 수 있습니다. 피클·뮤즈의 1대1 GitHub 평문 교환을 켜면 같은 방의 이전 대화 일부도 평문 파일과 커밋 기록에 남을 수 있습니다. 공유하면 안 되는 내용이 있는 방에서 후속 질문을 보내지 마세요.
 
@@ -72,7 +72,7 @@
 | 이메일 또는 전화번호 | 회신에 주의 표시, 원문 유지 가능 | 인용·공유 전 직접 삭제 |
 | 회신에 지시 문구 감지 | 검토 경고를 붙여 표시 | 링크 방문이나 명령 실행 전에 출처 확인 |
 
-[회신 검사](app/secure.py)는 패턴 기반입니다. 경고가 없어도 전송 전 내용을 확인하세요. 서명 확인과 내용 검토는 서로 다른 절차입니다.
+[검사 규칙](app/screening.py)은 패턴 기반입니다. `token = get_token()` 같은 코드나 연락처는 막지 않고, base64·제로폭 문자 등으로 감춘 비밀은 풀어서 확인합니다. 경고가 없어도 전송 전 내용을 확인하세요. 서명 확인과 내용 검토는 서로 다른 절차입니다.
 
 ### 데이터 이전과 백업
 
@@ -80,7 +80,7 @@
 2. [저장 모듈](app/storage.py)은 기존 DB가 없고 `Owner.vault`가 있으면 원본 사본을 만든 뒤 임시 DB로 이전합니다. 다시 열어 상태를 대조한 후에만 새 DB를 사용합니다. 이전 검증이 실패하면 기존 형식으로 열 수 있습니다.
 3. 방 목록, 최근 메시지, 초안과 노트를 확인한 뒤에도 원본과 백업을 보관합니다. 이전 버전으로 돌아가면 새 DB의 후속 변경이 보이지 않을 수 있습니다.
 
-사용자 프로필은 SQLite WAL 방식으로 변경된 행을 저장합니다. 본문은 기기 키에서 파생한 키로 암호화하며 일부 메타데이터는 평문입니다. 검색용 토큰 해시 색인과 대체 검색 기능이 있습니다. 메인 화면의 [통합 검색](app/workbench.py)은 열린 프로필의 대화를 검색합니다. 전송 기록은 7일, 사용 기록은 30일을 기준으로 정리하며 감사 로그는 최근 5,000행까지 유지합니다. 이 기준은 대화 삭제 시점이나 원격 파일의 수명이 아닙니다.
+사용자 프로필은 SQLite WAL 방식으로 변경된 행을 저장합니다. 본문과 방 이름은 기기 키에서 파생한 키로 암호화하며 요청 ID와 전송 시각은 평문입니다. 저장소가 손상되면 약 6시간마다 만드는 암호화 사본에서 복구하고 원본을 따로 보관합니다. 자세한 범위와 키 교체 방법은 [보안 안내](app/SECURITY.md)에 있습니다. 메인 화면의 [통합 검색](app/workbench.py)은 열린 프로필의 대화를 검색합니다. 전송 기록은 7일, 사용 기록은 30일을 기준으로 정리하며 감사 로그는 최근 5,000행까지 유지합니다. 이 기준은 대화 삭제 시점이나 원격 파일의 수명이 아닙니다.
 
 ### 여러 상대에게 보낼 때
 
@@ -89,14 +89,17 @@
 <a id="wiki-check"></a>
 ### 개발자 검증
 
-프로젝트 의존성과 pytest가 설치된 환경에서 저장소 루트에서 실행합니다.
+저장소 루트에서 실행합니다. 화면(Tk)이나 계정은 필요하지 않습니다.
 
 ```sh
-python -m compileall -q app tests
+python -m pip install -r tests/requirements.txt
 python -m pytest -q
+python -m ruff check .
+python -m mypy
+python -m bandit -q -r app -ll
 ```
 
-[시험 설정](pyproject.toml)은 화면 없이 실행하는 `tests/test_*.py`를 수집합니다. [문맥](tests/test_context.py), [저장소](tests/test_storage.py), [회신 검사](tests/test_secure.py), [교환](tests/test_exchange.py), [자동 전달](tests/test_automatic.py), [전송 경로](tests/test_transports.py)를 다룹니다. 실제 화면과 실계정 송수신은 별도 검증이 필요합니다.
+[시험 설정](pyproject.toml)은 화면 없이 실행하는 `tests/test_*.py`를 수집합니다. [문맥](tests/test_context.py), [저장소](tests/test_storage.py), [회신 검사](tests/test_secure.py), [교환](tests/test_exchange.py), [자동 전달](tests/test_automatic.py), [전송 경로](tests/test_transports.py), [심사 규칙](tests/test_screening.py), [키 수명주기](tests/test_keys.py), [장애 복구](tests/test_recovery.py), [재생·격리](tests/test_delivery.py), [작업 취소](tests/test_jobs.py), [문맥 압축](tests/test_context_budget.py)을 다룹니다. 실제 화면과 실계정 송수신은 별도 검증이 필요합니다.
 
 ## v1.3.3 안정화 변경 사항
 
@@ -430,7 +433,9 @@ python3.12 -m venv .venv
 |---|---|
 | [desktop.py](app/desktop.py) · [ui.py](app/ui.py) | 친구 목록, 별도 대화창, 알림과 화면 구성 |
 | [components.py](app/components.py) · [login_center.py](app/login_center.py) | 설치 감지, 복구, 계정 진단 |
-| [exchange.py](app/exchange.py) · [secure.py](app/secure.py) | 파일 교환, 기기 키 관리, 위험도 분류 심사 |
+| [exchange.py](app/exchange.py) · [secure.py](app/secure.py) | 파일 교환, 기기 키 관리, 봉투 암호화·검증 |
+| [screening.py](app/screening.py) · [keys.py](app/keys.py) | 질문·회신 심사 규칙, 키 교체·해제 |
+| [procs.py](app/procs.py) · [quarantine.py](app/quarantine.py) | 하위 프로세스 취소·시간 제한, 검증 실패 회신 격리 |
 | [storage.py](app/storage.py) · [context.py](app/context.py) | SQLite WAL 저장소(마이그레이션 포함), 멀티턴 문맥 |
 | [tests](tests/) | 헤드리스 pytest(`test_*.py`)와 기존 tkinter GUI 시험 |
 | [release.nsi](release.nsi) · [Install.command](macOS/Install.command) | 배포본 제작용 스크립트. 별도 런타임, 제거 목록 또는 휠과 체크섬이 필요합니다. |
