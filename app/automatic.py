@@ -1,5 +1,6 @@
 """Durable outbox and optional, user-selected stdio providers."""
 import mailbox9
+import pp_ops
 import hashlib, json, subprocess, os, threading, time
 from pathlib import Path
 from filelock import FileLock
@@ -151,6 +152,8 @@ class Auto:
         d['sent'][uid]=dict(peer=name,hash=digest(p),at=timestamp(),state='전송 대기',packet=p,auto_post=auto_post,stage='post',tries=0,due=timestamp()+5 if auto_post else 0,
             provider=self.adapters.get(name,{}).get('sha') if self.prefs.get(name) else None)
         self.v.event('queued',uid)
+
+    @pp_ops.measured("pump")
     def pump(self):
         self.root.after(700,self.pump)
         if self.tray:
@@ -162,6 +165,7 @@ class Auto:
         if getattr(self,'confirming_cancel',False) or self.h.get('paused120') or not self.v.d['route']:return
         d=self.v.d
         now=timestamp()
+        if not d['sent']:return
         active=((r['id'],r) for room in self.rooms for m in room['list'] for r in m['targets']
                 if not r.get('reply') and r['id'] in d['sent'] and r['id'] not in d['used'])
         pending=False
@@ -194,21 +198,26 @@ class Auto:
             self.v.event('attempt',uid)
             self.repaint()
             def work(rec=rec,stage=stage,uid=uid,name=name,binding=binding,spec=spec):
+                started=time.monotonic_ns()
                 try:
                     if rec.get('plain'):mailbox9.post(Exchange(spec),rec,uid)
                     elif stage=='post':put(Exchange(spec),'inbox',rec['packet'],rec['tries']>1)
                     else:answer(self.v.path.parent,spec,name,uid,binding,rec['hash'])
                     return ''
-                except LinkError as err:
-                    if stage=='adapter':return '!'+str(err)
-                    return str(err)
-                except Exception as err:return str(err) if isinstance(err,LinkError) else '연결 또는 응답 확인 필요'
+                except Exception as err:
+                    code=pp_ops.classify(err)
+                    pp_ops.emit(stage,code,(time.monotonic_ns()-started)//1000)
+                    if stage=='adapter' and isinstance(err,LinkError):
+                        return '!'+(pp_ops.HELP[code] if code=='auth' else str(err))
+                    if code in ('full','auth'):return '#'+pp_ops.HELP[code]
+                    return str(err) if code=='error' and isinstance(err,LinkError) else pp_ops.HELP[code]
             def finish(error,rec=rec,r=r,stage=stage,uid=uid):
                 if error.startswith('!'):
                     rec.update(state='자동 응답 중단 · '+error[1:],stage=None)
                     self.status.set(error[1:])
                 elif error:
-                    retry=rec['tries']<4
+                    retry=rec['tries']<4 and not error.startswith('#')
+                    error=error.removeprefix('#')
                     rec.update(state=('재시도 대기' if retry else '실패 · 확인 필요'),due=timestamp()+5*2**(rec['tries']-1))
                     if not retry:rec.update(stage='failed',failed=stage)
                     self.status.set(error)

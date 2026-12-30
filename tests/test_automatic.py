@@ -169,6 +169,7 @@ def test_put_reuses_identical_file_and_rejects_conflict():
 def test_invoke_masks_high_risk_reply_and_keeps_contact_details(tmp_path, monkeypatch):
     exe = tmp_path / 'adapter.exe'
     exe.write_bytes(b'dummy')
+    exe.chmod(0o700)
     monkeypatch.setattr(automatic, 'fingerprint', lambda p: 'sha256-ok')
     uid = new_id()
     answer = '담당자 user@example.com · 주민 900101-1234567 · 전화 010-1234-5678'
@@ -184,6 +185,7 @@ def test_invoke_masks_high_risk_reply_and_keeps_contact_details(tmp_path, monkey
 def test_invoke_rejects_changed_adapter(tmp_path, monkeypatch):
     exe = tmp_path / 'adapter.exe'
     exe.write_bytes(b'dummy')
+    exe.chmod(0o700)
     monkeypatch.setattr(automatic, 'fingerprint', lambda p: 'changed')
     with pytest.raises(ValueError):
         invoke({'path': str(exe), 'sha': 'sha256-ok'}, '피클', new_id(), '질문')
@@ -202,3 +204,18 @@ def test_invoke_routes_cli_bindings_through_sessions(monkeypatch):
     result = invoke(binding, 'Claude', new_id(), '질문 본문')
     assert captured == dict(binding=binding, name='Claude', text='질문 본문')
     assert result == 'CLI 답변 a@b.com' and result.flags['caution'] == ['EMAIL']
+
+
+@pytest.mark.parametrize("reason,stage", [("로그인", "failed"), ("용량", "failed"), ("네트워크", "post")])
+def test_recovery(monkeypatch,reason,stage):
+    uid=new_id()
+    rec=make_record("Peer",timestamp())
+    app=FakeAuto(ROUTE,{uid:rec},[dict(list=[dict(targets=[dict(id=uid)])])],{"Peer":True})
+    def fail(*args):
+        raise automatic.LinkError(reason)
+    monkeypatch.setattr(automatic,"Exchange",fail)
+    app.pump()
+    _,work,finish=app.jobs[0]
+    finish(work())
+    assert rec["stage"]==stage and rec["tries"]==1 and rec["packet"]
+    assert app.status.value
