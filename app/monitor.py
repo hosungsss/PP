@@ -11,7 +11,7 @@ from exchange import Exchange,gh_api
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'1.3.0','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'1.3.1','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -118,14 +118,14 @@ def show(app):
                 else:
                     tag=rel['tag_name']
                     if not re.fullmatch(r'v?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}',tag):raise ValueError
-                    newer=tuple(map(int,tag.lstrip('v').split('.')))>(1,3,0)
+                    newer=tuple(map(int,tag.lstrip('v').split('.')))>(1,3,1)
                     msg=('새 버전이 있습니다. ' if newer else '최신 정식 릴리스 확인 · ')+tag
             except Exception:msg='GitHub CLI와 네트워크를 확인하세요.'
             updates.put(msg)
         def finish():
             if updates.empty():w.after(200,finish);return
             update.config(state='normal')
-            if mb.askyesno('버전 확인',updates.get()+'\n현재 버전 1.3.0 · 릴리스 페이지를 열까요?',parent=w):
+            if mb.askyesno('버전 확인',updates.get()+'\n현재 버전 1.3.1 · 릴리스 페이지를 열까요?',parent=w):
                 login_center.open_site('https://github.com/hosungsss/PP/releases')
         update.config(state='disabled')
         threading.Thread(target=get,daemon=True).start()

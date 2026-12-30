@@ -122,7 +122,7 @@ with ExitStack() as ctx:
  x.input.insert('1.0','검증');click(x.w,'요청')
  assert len(x.d['list'][0]['targets'])==2
  click(x.w,'질문 복사');assert clip[0]=='검증'
- click(x.w,'검색');click(x.w,'검색 결과 1건 · 전체 보기')
+ click(x.w,'검색');x.findtext.insert(0,'검증');x.filter_now();root.update();click(x.w,'검색 결과 1건 · 전체 보기')
  click(x.w,'회신 확인')
  click(x.w,'연결 방법');root.update();assert app.dialog.winfo_exists()
  click(app.dialog,'채팅창 열기')
