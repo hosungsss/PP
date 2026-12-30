@@ -48,6 +48,61 @@
 - 긴 대화에서 검색 결과로 이동할 때 기본 60개 메시지를 표시합니다. 대기열 순회 및 채팅 목록 시각 계산에서 중간 자료구조를 줄였습니다. [메모리 측정 코드](tests/latest_bench.py)는 1만 건의 최신 시각 계산에 필요한 임시 Python 할당만 측정합니다. 전체 앱 장기 메모리 사용량을 나타내지 않습니다.
 - [화면 회귀 시험](tests/intelligent_test.py)은 임시 금고와 모의 네트워크를 사용합니다. 실계정 사용량을 발생시키거나 원격 질문을 게시하지 않습니다.
 
+## feat/s-tier-upgrade 변경 사항 (개발 브랜치)
+
+이 절은 v1.4.0 기반 `feat/s-tier-upgrade` 브랜치에서 추가한 기능을 정리합니다. 정식 릴리스와 별도로 아직 Windows·macOS 실기기 UI 검증 전인 개발본이며, 아래 항목은 tkinter 없이 실행되는 `pytest` 헤드리스 시험으로 검증했습니다. GitHub Actions 워크플로 파일(`.github/workflows/ci.yml`)은 준비해 두었으나 현재 push 토큰에 `workflows` 쓰기 권한이 없어 이 브랜치에 포함하지 못했습니다(아래 ‘남은 확인 사항’ 참고).
+
+### 1. 멀티턴 대화 문맥 — `app/context.py`
+
+- 요청을 보낼 때 같은 방의 직전 N턴(기본 `context_turns=3`)과 `>` 인용·`[상대] …` 인용을 구조화해 프롬프트 앞부분에 붙입니다. 문맥 예산은 기본 3,000자, 전체 프롬프트는 10,000자(전송 한도)로 맞춥니다.
+- 직전 문맥이 없으면 프롬프트는 기존과 글자 하나까지 같아 단발 호출 동작이 유지됩니다.
+- 직전 답변에 비밀키·주민등록번호·지시 문구가 있으면 그 조각을 문맥에서 빼고(`[민감정보 또는 지시 문구 포함으로 문맥에서 제외됨]`) 새 요청이 막히지 않게 합니다. 이메일·전화번호는 그대로 넣되 주의 표시만 남깁니다.
+- 암호화 패킷(`secure.envelope`), GitHub 평문 파일(`mailbox9`), 로컬 CLI(`sessions`, `gemini_agent`), 로컬 연결 프로그램(`automatic`) 모두 `context.prompt()`가 만든 **같은 텍스트**를 전송합니다.
+- 저장된 기록(`history`)에서 `context_turns`, `context_budget` 값을 바꿀 수 있습니다.
+
+### 2. SQLite WAL 저장소 엔진 — `app/storage.py`
+
+- Owner 프로필은 `~/.ppalli080/Owner.store.db`(SQLite WAL)에 방·메시지·대상·전송/사용 기록·감사 로그를 **행 단위**로 저장합니다. 0.9초 자동 저장은 초안이 바뀐 방 1행만 다시 씁니다. 예전처럼 매 저장마다 전체 히스토리를 dump→암호화→fsync 하지 않습니다.
+- 본문 컬럼(질문, 회신, 방 본문, 전송 패킷, 사용 회신, 노트)만 AES-256-GCM으로 암호화합니다. 키는 OS 키 저장소의 기기 키에서 HKDF-SHA256으로 파생하고, AAD가 표(컬럼)·행 키마다 달라 암호문을 다른 행으로 옮기면 복호화가 거부됩니다.
+- 검색은 평문을 저장하지 않는 토큰(2글자 빅램) 해시 FTS5 색인을 쓰고, FTS5를 쓸 수 없거나 짧은 질의는 복호화된 본문 전체 스캔(LIKE 상당)으로 대체합니다.
+- `sent`는 7일, `used`는 30일이 지나면 자동 정리(TTL)합니다. 감사 로그는 별도 `audit` 테이블에 마지막 5,000행만 남습니다.
+- 기존 `Owner.vault`가 있으면 **바이트 단위 백업(`Owner.vault.pre-sqlite-<UTC>.bak`)을 먼저 남긴 뒤** 임시 파일에서 마이그레이션하고, 다시 열어 원본과 전체 상태를 비교해 같을 때만 `Owner.store.db`로 옮깁니다. 실패하면 원본 `Owner.vault`를 그대로 두고 기존 방식으로 엽니다. 이전에 만든 암호화 백업(`.vault`)은 `backup_dict()`로 같은 형식으로 내보냅니다.
+- 7.5 MB 하드 상한은 저장소 경로에서 없어졌습니다(기존 `Owner.vault`를 계속 쓰는 경우에만 남음).
+
+### 3. 회신 유실 버그 수정 — `app/secure.py`
+
+- `screen()`을 위험도 분류로 나눕니다. **고위험**(개인키, `sk-`·`ghp_` 등 토큰, `password=` 패턴, 주민등록번호, 카드번호)은 질문 전송을 차단하고, 회신에서는 해당 부분만 `[가림]`으로 마스킹해 보존하며 사유를 기록합니다. **주의**(이메일 주소, 전화번호)는 더 이상 차단하지 않습니다 — 본문을 그대로 두고 `⚠ 주의: 이메일 주소 포함` 같은 경고 배지를 붙입니다. **지시 문구**(`ignore previous instructions`, `<script`, `curl` 등)는 질문에서는 차단하지만 회신에서는 본문을 보존하고 `지시 문구 포함` 배지만 붙입니다.
+- 결과적으로 `relay`(`/scan`), `mailbox9.scan`, `automatic.invoke`, `approval.process`, `sessions.run`, `gemini_agent.ask`에서 이메일·전화번호·코드 조각이 들어간 정상 답변이 조용히 사라지던 문제가 없어졌습니다. 회신 경고는 `warn` 필드로 `used` 기록과 채팅 말풍선에 남습니다.
+- 회신 암호화 패킷 헤더에는 서명된 `warn` 선택 필드가 추가됐습니다(값이 없으면 붙지 않아 기존 패킷과 호환).
+
+### 4. 지연·동시성·API 효율 — `app/exchange.py`, `app/automatic.py`, `app/desktop.py`
+
+- `Exchange.verify()`는 60초 TTL 캐시로 `gh api` 서브프로세스 중복 호출을 줄입니다. 실패, 읽기/쓰기 오류, 저장소 식별자 불일치 시 즉시 무효화합니다.
+- GitHub Contents API 1,000개 목록 상한을 피하는 **날짜 샤딩 헬퍼**를 추가했습니다: `date_shard()`, `adjacent_shards()`, `Exchange.write(..., sharded=True)`(← `RelayExchange04/<side>/YYYY-MM-DD/<id>.json`), `read(..., at=)`, `exists(..., at=)`, `names(..., days=)`, `pending_replies(..., at=)`. 기존 평면 경로(`RelayExchange04/<side>/<id>.json`)는 그대로 읽고 쓰며 기본 쓰기도 평면 경로입니다.
+- 단일 `busy` 전역 잠금을 상대별 잠금(`KeyedLocks`, 키 `('peer', 이름)`)으로 바꿔 같은 주기에 서로 다른 상대(그룹 대화)로 동시에 보낼 수 있습니다(기본 동시 4건, 상대당 1건). 조회(`scan`)와 설정 작업은 별도 잠금입니다.
+- 말풍선에 `warn` 경고 배지를 표시합니다(고위험 가림은 빨강, 이메일·전화·지시 문구 주의는 주황).
+
+### 5. 시험·CI
+
+- 헤드리스 `pytest` 스위트: `tests/test_secure.py`, `test_context.py`, `test_storage.py`, `test_exchange.py`, `test_automatic.py`, `test_transports.py` (70개 항목).
+- `ruff check`(문법·미정의 이름·미사용 import: `E9`, `F`)과 GitHub Actions `.github/workflows/ci.yml`(Ubuntu + Windows, Python 3.12).
+- 기존 tkinter GUI 시험(`tests/*_test.py`, `flows.py`, `edge2.py` 등)은 이 저장소에서 돌리지 않습니다. 디스플레이와 tkinter가 있는 Windows/macOS에서 직접 실행해야 합니다.
+
+### 남은 확인 사항
+
+- **라이선스** — 이 저장소에는 아직 `LICENSE` 파일이 없습니다. MIT/Apache-2.0 같은 라이선스 추가를 권장합니다(PR 본문에도 남김).
+- **구독 CLI 자동 호출** — Codex CLI·Claude Code·Gemini CLI를 자동 호출하는 기능은 각 서비스 약관·사용 정책 확인이 필요합니다.
+- **실기기 검증** — `desktop.py`의 잠금·문맥·배지 표시는 헤드리스 CI가 아니라 실기기 GUI 시험으로 확인해야 합니다.
+- **v1.4.0 기반** — 이 브랜치는 v1.4.0이 `main`에 병합된 뒤 그 위로 리베이스했고, 위키(v1.4.0 사용 설명서) 규약과 맞춰 두었습니다: 교환 파일은 기존 평면 경로(`RelayExchange04/inbox|outbox/{id}.json`, `agents/pickle|muse/{id}.txt`) 유지, 질문 1~10,000자 한도 유지, 평문 메일함의 `QUESTION`/`ANSWER` 줄 규약을 문맥 생성에서도 준수, GitHub 평문 조회의 한 건 연결 실패는 `mail_errors`로 격리, v1.4.0의 `confirming_cancel`·5초 취소 유예(`due`)·`pending_image`/`image` 첨부와 호환.
+
+<a id="wiki-check"></a>
+### 위키(v1.4.0 사용 설명서) 대조 결과
+
+- 교환 저장소 경로와 파일명, 평문 파일 형식(`PPALLI/1`, `Agent`, `ID`, `Expires`, `QUESTION`, `ANSWER`), 1~10,000자 질문 한도, 24시간 만료, 상대별 1:1 평문 모드 제한(그룹·Drive 불가)은 그대로입니다.
+- 위키의 “일부 회신 조회 실패 — 한 건의 연결 실패가 다른 정상 답변의 수신까지 막지는 않습니다” 요구에 맞춰 `mailbox9.scan`이 요청별 `LinkError`를 `mail_errors`에 기록하고 계속 진행합니다.
+- 위키의 “질문에는 `QUESTION`이나 `ANSWER`만 있는 줄을 넣지 마세요” 규칙을 지키도록 멀티턴 문맥 생성이 해당 조각을 문맥에서 제외합니다.
+- 위키의 보안 규율(같은 OS 계정 프로그램은 접근 가능, 자체 암호 없음, CLI·교환 저장소에 전달되는 구간은 평문 가능)을 `app/SECURITY.md` 위협 모형에 반영했습니다.
+
 ## v1.3.3 안정화 변경 사항
 
 - 암호화 질문을 자동 전송으로 예약한 뒤 해당 상대의 자동 전송을 끄면 다음 처리 시점에 대기 건을 취소합니다. 개별 승인과 이미 시작한 쓰기는 유지됩니다. 이전 버전에서 만든 예약은 자동 응답 어댑터 정보가 있는 경우에만 자동 예약으로 판별합니다.
@@ -175,14 +230,18 @@ flowchart TB
 
 | 위치 | 내용 | 읽거나 쓰는 쪽 |
 |---|---|---|
-| 사용자 홈의 `.ppalli080/Owner.vault` | 대화, 전송 상태, 등록 상대와 수신 결과 | 메신저 |
+| 사용자 홈의 `.ppalli080/Owner.store.db` (SQLite WAL, 기본) | 대화, 전송 상태, 등록 상대와 수신 결과. `-wal`/`-shm` 파일이 함께 생김 | 메신저 |
+| `.ppalli080/Owner.vault` (기존 형식) | 마이그레이션 전 원본. 첫 마이그레이션 때 `Owner.vault.pre-sqlite-<UTC>.bak` 백업을 남기고 원본은 지우지 않음 | 메신저(폴백), 암호화 백업과 같은 형식 |
 | 같은 폴더의 `{상대명}.vault` | 등록된 응답 측의 키와 요청 처리 기록 | 해당 응답 프로그램 |
 | `RelayExchange04/inbox/{id}.json` | 암호화한 질문 | 메신저가 쓰고 응답 측이 읽음 |
+| `RelayExchange04/inbox/YYYY-MM-DD/{id}.json` | 날짜 샤딩 도우미(`sharded=True`)로 쓴 질문. 기본값은 평면 경로 | 메신저가 쓰고 응답 측이 읽음 |
 | `RelayExchange04/outbox/{id}.json` | 원래 질문에 연결된 서명 회신 | 응답 측이 쓰고 메신저가 읽음 |
 | `RelayExchange04/agents/pickle/{id}.txt` | 피클 전용 평문 질문과 회신 | 두 쪽이 같은 파일 사용 |
 | `RelayExchange04/agents/muse/{id}.txt` | 뮤즈 전용 평문 질문과 회신 | 두 쪽이 같은 파일 사용 |
 
 기기 키는 Windows 자격 증명 저장소 또는 macOS 키체인을 통해 관리합니다. 로컬 보관 파일을 다른 컴퓨터에 복사해도 원래 기기 키가 없으면 열리지 않을 수 있습니다. 앱과 같은 사용자 계정으로 실행되는 다른 프로그램의 접근 위험도 고려해야 합니다.
+
+SQLite WAL 저장소를 직접 복사할 때는 앱을 완전히 종료하거나(종료 시 WAL 체크포인트) 설정 → 알림 → **암호화 백업 저장**을 사용하세요. 실행 중에 `Owner.store.db` 본체만 복사하면 최근 변경이 `Owner.store.db-wal`에 남아 누락될 수 있습니다.
 
 <a id="encrypted"></a>
 ## 2. 암호화된 질문과 답변은 어떻게 오가나요?
@@ -281,7 +340,7 @@ ANSWER
 5개입니다.
 ```
 
-- **원문 보존** — 앱은 파일 첫 줄부터 `ANSWER` 구분 줄까지의 해시를 전송 당시 값과 대조합니다. 원문이 바뀌면 회신을 보류합니다. 질문 안에서 `QUESTION` 또는 `ANSWER`만 적힌 줄을 사용하면 전송이 차단됩니다.
+- **원문 보존** — 앱은 파일 첫 줄부터 `ANSWER` 구분 줄까지의 해시를 전송 당시 값과 대조합니다. 원문이 바뀌면 회신을 보류합니다. 질문 안에서 `QUESTION` 또는 `ANSWER`만 적힌 줄을 사용하면 전송이 차단됩니다. 멀티턴 문맥이 붙은 질문은 `QUESTION` 블록 안에 `[이전 대화 문맥 …]` 부분과 `[현재 질문]`이 함께 들어가며, 그 블록 전체가 같은 해시로 보존됩니다.
 - **작성자 확인** — 평문 파일은 저장소에 쓰기 권한이 있는 다른 사람도 고칠 수 있습니다. 앱은 이 답을 **GitHub 평문 · 작성자 미인증**으로 표시합니다. 폴더 분리는 접근 권한을 분리하지 않습니다.
 - **중지 방법** — 앱에서 평문 교환을 끄고 상대 서비스의 예약 작업도 따로 중지하세요. 기존 커밋과 이미 기록한 질문은 남습니다.
 
@@ -368,7 +427,7 @@ python3.12 -m venv .venv
 
 ## 대화 보호
 
-기본 교환은 암호화합니다. 피클·뮤즈의 선택형 평문 모드를 켜면 저장소 접근자가 내용을 읽거나 변경할 수 있고 해제 후에도 커밋 기록에 남습니다. 비밀번호, 인증 토큰, 민감한 문서는 입력하지 마세요. [보안 및 연결 안내](app/SECURITY.md)
+기본 교환은 암호화합니다. 피클·뮤즈의 선택형 평문 모드를 켜면 저장소 접근자가 내용을 읽거나 변경할 수 있고 해제 후에도 커밋 기록에 남습니다. 비밀번호, 인증 토큰, 민감한 문서는 입력하지 마세요. 위협 모형과 보호 범위·한계는 [보안 및 연결 안내](app/SECURITY.md)에 정리되어 있습니다.
 
 ## 프로젝트 구성
 
@@ -376,8 +435,9 @@ python3.12 -m venv .venv
 |---|---|
 | [desktop.py](app/desktop.py) · [ui.py](app/ui.py) | 친구 목록, 별도 대화창, 알림과 화면 구성 |
 | [components.py](app/components.py) · [login_center.py](app/login_center.py) | 설치 감지, 복구, 계정 진단 |
-| [exchange.py](app/exchange.py) · [secure.py](app/secure.py) | 파일 교환과 기기 키 관리 |
-| [tests](tests/) | 모의 송수신, 장애 복구, 설치 화면 시험 |
+| [exchange.py](app/exchange.py) · [secure.py](app/secure.py) | 파일 교환, 기기 키 관리, 위험도 분류 심사 |
+| [storage.py](app/storage.py) · [context.py](app/context.py) | SQLite WAL 저장소(마이그레이션 포함), 멀티턴 문맥 |
+| [tests](tests/) | 헤드리스 pytest(`test_*.py`)와 기존 tkinter GUI 시험 |
 | [release.nsi](release.nsi) · [Install.command](macOS/Install.command) | 배포본 제작용 스크립트. 별도 런타임, 제거 목록 또는 휠과 체크섬이 필요합니다. |
 
 **검증 범위** · v1.1의 모의 UI·복구 시험과 패키지 무결성 검사를 수행했습니다. Windows와 Mac 실기기 설치, 실계정의 전체 자동 송수신은 별도 검증이 필요합니다.
