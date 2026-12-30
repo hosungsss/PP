@@ -117,7 +117,7 @@ class Auto:
             if rec['peer']==name and uid not in d['used'] and rec.get('stage'):
                 return state.split(' · ')[0]+' · '+rec['state']
         return state+(' · 회신 '+recent if recent else '')
-    def reserve(self,m,r):
+    def reserve(self,m,r,*,auto_post=False):
         d=self.v.d
         uid,name=r['id'],r['agent']
         if uid in d['sent'] or uid in d['used'] or not d['route'] or name not in d['peers']:return
@@ -125,7 +125,7 @@ class Auto:
         except ValueError:
             r['blocked']=True
             return
-        d['sent'][uid]=dict(peer=name,hash=digest(p),at=timestamp(),state='전송 대기',packet=p,stage='post',tries=0,due=0,
+        d['sent'][uid]=dict(peer=name,hash=digest(p),at=timestamp(),state='전송 대기',packet=p,auto_post=auto_post,stage='post',tries=0,due=0,
             provider=self.adapters.get(name,{}).get('sha') if self.prefs.get(name) else None)
         self.v.event('queued',uid)
     def pump(self):
@@ -143,6 +143,11 @@ class Auto:
         pending=False
         for uid,r in active.items():
             rec=d['sent'][uid]
+            if rec['state'].endswith('취소'):continue
+            if rec.get('stage')=='post' and rec.get('auto_post',bool(rec.get('provider'))) and not self.prefs.get(rec['peer']):
+                rec.update(stage=None,state='자동 전송 취소')
+                rec.pop('packet',None)
+                self.save();self.repaint();continue
             if now-rec['at']>=86400:
                 if rec['state']!='만료':
                     rec.update(state='만료',stage=None);rec.pop('packet',None);self.save();self.repaint()
