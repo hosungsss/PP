@@ -11,7 +11,7 @@ from exchange import Exchange,gh_api
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'1.3.2','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'1.3.3','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -32,7 +32,7 @@ def stats(app):
     rows={n:dict(wait=0,failed=0,last=0,seconds=None,test='미시험') for n in NAMES}
     d=app.v.d
     for uid,s in d['sent'].items():
-        if s['peer'] not in rows:continue
+        if s['state'].endswith('취소') or s['peer'] not in rows:continue
         row=rows[s['peer']]
         x=d['used'].get(uid) or {}
         if x.get('received',0)>row['last']:
@@ -54,7 +54,7 @@ def trial(app,name,w):
         name in d['peers'] and app.prefs.get(name) and app.adapters.get(name))):
         return info('교환 경로와 상대별 자동 응답 또는 1:1 평문 교환을 설정하세요.')
     prev=app.h.get('last_test',{}).get(name)
-    if prev in d['sent'] and prev not in d['used'] and timestamp()-d['sent'][prev]['at']<86400:
+    if prev in d['sent'] and not d['sent'][prev]['state'].endswith('취소') and prev not in d['used'] and timestamp()-d['sent'][prev]['at']<86400:
         return info('기존 시험 요청이 남아 있습니다. 해당 대화의 회신 또는 복구 상태를 확인하세요.')
     from links import address
     note='GitHub 평문 · 커밋에 남으며 작성자 미인증' if plain else '암호화 · 등록된 응답 프로그램 호출'
@@ -118,14 +118,14 @@ def show(app):
                 else:
                     tag=rel['tag_name']
                     if not re.fullmatch(r'v?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}',tag):raise ValueError
-                    newer=tuple(map(int,tag.lstrip('v').split('.')))>(1,3,2)
+                    newer=tuple(map(int,tag.lstrip('v').split('.')))>(1,3,3)
                     msg=('새 버전이 있습니다. ' if newer else '최신 정식 릴리스 확인 · ')+tag
             except Exception:msg='GitHub CLI와 네트워크를 확인하세요.'
             updates.put(msg)
         def finish():
             if updates.empty():w.after(200,finish);return
             update.config(state='normal')
-            if mb.askyesno('버전 확인',updates.get()+'\n현재 버전 1.3.2 · 릴리스 페이지를 열까요?',parent=w):
+            if mb.askyesno('버전 확인',updates.get()+'\n현재 버전 1.3.3 · 릴리스 페이지를 열까요?',parent=w):
                 login_center.open_site('https://github.com/hosungsss/PP/releases')
         update.config(state='disabled')
         threading.Thread(target=get,daemon=True).start()

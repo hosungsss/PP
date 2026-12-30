@@ -84,9 +84,12 @@ def show(ch):
                 for m in re.finditer(r'\*\*[^*]+\*\*',line):body.tag_add('strong',f'{i}.{m.start()}',f'{i}.{m.end()}')
     def theme():
         h['studio_dark']=not h.get('studio_dark');style();app.save()
+    saved_title=''
+    def dirty():return body.edit_modified() or heading.get()!=saved_title
     def replace(title,text):
-        if body.edit_modified() and not mb.askyesno('편집 중','저장하지 않은 편집 내용을 바꿀까요?',parent=w):return
-        heading.delete(0,'end');heading.insert(0,title)
+        nonlocal saved_title
+        if dirty() and not mb.askyesno('편집 중','저장하지 않은 편집 내용을 바꿀까요?',parent=w):return
+        heading.delete(0,'end');heading.insert(0,title);saved_title=heading.get()
         body.delete('1.0','end');body.insert('1.0',text);highlight();body.edit_reset();body.edit_modified(False)
         status.set(f'{len(text):,}자 · 저장한 노트만 다음 실행에서 유지됩니다.')
     def search(*_):
@@ -99,11 +102,12 @@ def show(ch):
         n=selected()
         if n:replace(n['title'],n['body']);status.set(n['at']+'  ·  '+n['room'][:25])
     def save():
+        nonlocal saved_title
         text=get();title=heading.get().strip()[:80]
         if not title or not text or len(text)>120000:return status.set('제목과 본문을 확인하세요. 최대 120,000자입니다.')
         note=dict(title=title,body=text,at=time.strftime('%Y-%m-%d %H:%M'),room=ch.d['name'])
         if len(dump(notes))+len(dump(note))>1500000 or len(dump(h))+len(dump(note))>6500000:return status.set('저장 용량 부족 · 기존 노트를 정리하세요.')
-        notes.insert(0,note);app.save();body.edit_modified(False);query.delete(0,'end');search();status.set('암호화된 로컬 보관함에 새 사본을 저장했습니다.')
+        notes.insert(0,note);app.save();saved_title=heading.get();body.edit_modified(False);query.delete(0,'end');search();status.set('암호화된 로컬 보관함에 새 사본을 저장했습니다.')
     def remove():
         n=selected()
         if n and mb.askyesno('노트 삭제',n['title']+' 사본을 삭제할까요?',parent=w):
@@ -174,8 +178,11 @@ def show(ch):
     tool(bottom,'내보내기',export)
     tool(bottom,'채팅에 초안 넣기',stage,GOLD)
     style();search();replace('새 연구 노트','')
+    def allow_close():
+        return not dirty() or mb.askyesno('작업실 닫기',ch.d['name']+' · 저장하지 않은 편집 내용을 버릴까요?',parent=w if w.winfo_viewable() else ch.w)
+    w.allow_close=allow_close
     def close():
-        if not body.edit_modified() or mb.askyesno('작업실 닫기','저장하지 않은 편집 내용을 버릴까요?',parent=w):w.destroy()
+        if allow_close():w.destroy()
     w.protocol('WM_DELETE_WINDOW',close)
 
 def seal(notes):

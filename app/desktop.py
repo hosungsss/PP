@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.3.2');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.3.3');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -275,6 +275,8 @@ class App(Auto):
  def quit(self):
   if self.installing:return mb.showinfo("설치 및 진단","진단 완료 후 종료하세요.")
   if self.busy or self.worker.child:return mb.showinfo('작업 중','연결 작업이 끝나면 종료해 주세요.')
+  if any(not ch.allow_close() for ch in list(self.windows.values())):return
+  if self.busy or self.worker.child:return
   for ch in self.windows.values():premium.remember(ch)
   self.save()
   if self.tray:self.tray.close()
@@ -283,6 +285,7 @@ class App(Auto):
   if self.busy:return
   self.silent=silent
   ids=[r['id'] for d in self.rooms for m in d['list'] for r in m['targets'] if not r.get('reply') and r['id'] in self.v.d['sent'] and r['id'] not in self.v.d['used'] and timestamp()-self.v.d['sent'][r['id']]['at']<86400]
+  ids=[u for u in ids if not self.v.d['sent'][u]['state'].endswith('취소') and self.v.d['sent'][u].get('stage')!='post']
   if not ids:
    if not silent:mb.showinfo('회신 확인','기록 후 대기 중인 요청이 없습니다.')
    return
@@ -290,9 +293,14 @@ class App(Auto):
   import copy
   d=self.v.d
   # File reads and verification use a snapshot. Only the UI thread commits replies.
-  snap=SimpleNamespace(d=copy.deepcopy(d),public=self.v.public,event=lambda *args:None)
+  data={k:d[k] for k in ('name','peers','box','route')}
+  data.update(sent={u:{k:x for k,x in d['sent'][u].items() if k!='packet'} for u in ids},
+              used={},mail_checks={u:d.get('mail_checks',{}).get(u,0) for u in ids if d['sent'][u].get('plain')},
+              scan_deferred=d.get('scan_deferred',{}))
+  public=self.v.public()
+  snap=SimpleNamespace(d=copy.deepcopy(data),public=lambda:public,event=lambda *args:None)
   def load():
-   e=Exchange(snap.d['route'])
+   e=Exchange(snap.d['route'],readonly=True)
    normal=[u for u in ids if not snap.d['sent'][u].get('plain')]
    plain=[u for u in ids if snap.d['sent'][u].get('plain') and snap.d['sent'][u]['state']=='기록 완료']
    items=dispatch(snap,e,'/scan',dict(ids=normal[-5000:])) if normal else []
@@ -710,7 +718,11 @@ class Chat:
  def resize(self,e):
   self.settle()
   for b in self.bubbles:b.fit(max(195,int(e.width*.70)))
+ def allow_close(self):
+  w=getattr(self,'studio',None)
+  return not w or not w.winfo_exists() or w.allow_close()
  def close(self):
+  if not self.allow_close():return False
   premium.remember(self)
   for task in (self.read_id,self.scroll_id,self.draft_id,self.debounce):
    if task:self.w.after_cancel(task)
@@ -727,7 +739,8 @@ class Chat:
    if any(self.app.v.d['sent'].get(r['id'],{}).get('stage') in ('post','adapter') for m in self.d['list'] for r in m['targets']):
     return mb.showinfo('전송 중','예약한 전송이 끝난 뒤 삭제하세요.',parent=self.w)
    if mb.askyesno('대화 삭제','대화 목록에서 삭제할까요? 교환 파일과 기존 백업은 유지됩니다.',parent=self.w):
-    self.close();self.app.rooms.remove(self.d)
+    if self.close() is False:return
+    self.app.rooms.remove(self.d)
     if not self.app.rooms:self.app.rooms.append(room('첫 대화',AGENTS[:2]))
     self.app.save();self.app.refresh()
   for t,fn in [('고정 해제' if self.d.get('pinned') else '채팅 고정',pin),('이름 변경',rename),('배경 바꾸기',self.tone),('대화 삭제',remove)]:m.add_command(label=t,command=fn)
@@ -772,7 +785,7 @@ class Chat:
   for r in msg['targets']:
    if self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
     mailbox9.reserve(self.app.v,msg,r)
-   elif self.app.prefs.get(r['agent']):self.app.reserve(msg,r)
+   elif self.app.prefs.get(r['agent']):self.app.reserve(msg,r,auto_post=True)
   self.input.delete('1.0','end');self.input.edit_reset();self.app.save();self.reset_search();self.app.refresh();return 'break'
  def copy(self,t):
   try:screen(t)
@@ -885,9 +898,9 @@ class Chat:
 def run_app(v):
  premium.dpi()
  root=tk.Tk();app=App(root,v)
- if '--settings' not in sys.argv and not app.h.get('setup132'):
+ if '--settings' not in sys.argv and not app.h.get('setup133'):
   def first():
-   components.show(app);app.h['setup132']=True;app.save()
+   components.show(app);app.h['setup133']=True;app.save()
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()
