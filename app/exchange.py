@@ -59,7 +59,7 @@ def drive_spec(remote,folder):
     return dict(type='Drive',remote=remote,folder=folder)
 
 class Exchange:
-    def __init__(self,spec):
+    def __init__(self,spec,readonly=False):
         self.spec=spec
         self.remote=spec['type']=='GitHub'
         if self.remote:
@@ -81,6 +81,8 @@ class Exchange:
             require(spec==expected)
             self.base=spec['remote']+':RelayExchange04'
         self.verify()
+        if readonly:
+            return
         for side in ('inbox','outbox'):
             if self.git:
                 self.safe(side).mkdir(parents=True,exist_ok=True)

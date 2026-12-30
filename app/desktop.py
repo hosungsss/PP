@@ -81,7 +81,7 @@ class App(Auto):
   self.sound=self.h.setdefault('sound',dict(enabled=True,level=65))
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.1.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.2.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -286,6 +286,7 @@ class App(Auto):
    if snap.d.get('invalid_mail'):self.status.set('회신 보류 · 질문 변경 또는 답변 형식을 확인하세요.')
    d["scan_deferred"]=snap.d.get("scan_deferred",{})
    for x in items:
+    x['received']=timestamp()
     d['used'][x['id']]=x
     self.h.setdefault('receipt',{})[x['agent']]=time.strftime('%m/%d %H:%M')
    self.apply_replies()
@@ -341,6 +342,8 @@ class App(Auto):
   header=frame(w);header.pack(fill='x',padx=24,pady=(18,10))
   label(header,'연결 및 설정',22,True).pack(side='left')
   button(header,'통합 로그인 센터',lambda:login_center.show(self),GOLD).pack(side='right')
+  import monitor
+  button(header,'진단실',lambda:monitor.show(self),'#e7edf8').pack(side='right',padx=5)
   self.note=tk.StringVar(value='설정은 이 Windows 계정에 저장됩니다.')
   label(w,'',12,fg='#336d68',textvariable=self.note,wraplength=430).pack(side='bottom',pady=12)
   menu=frame(w);menu.pack(fill='x',padx=17)
@@ -618,6 +621,9 @@ class Chat:
     if not self.app.rooms:self.app.rooms.append(room('첫 대화',AGENTS[:2]))
     self.app.save();self.app.refresh()
   for t,fn in [('고정 해제' if self.d.get('pinned') else '채팅 고정',pin),('이름 변경',rename),('배경 바꾸기',self.tone),('대화 삭제',remove)]:m.add_command(label=t,command=fn)
+  import monitor
+  m.add_command(label='전체 검색 · 답변 비교',command=lambda:monitor.archive(self))
+  m.add_command(label='문서 내용 불러오기',command=lambda:monitor.attach(self))
   m.tk_popup(self.w.winfo_pointerx(),self.w.winfo_pointery())
  def tone(self):
   keys=['blue','mint','sand','lilac'];self.d['sky']=keys[(keys.index(self.d.get('sky') or 'blue')+1)%4];self.render();self.app.save()
@@ -717,9 +723,9 @@ class Chat:
   self.settle()
 def run_app(v):
  root=tk.Tk();app=App(root,v)
- if '--settings' not in sys.argv and not app.h.get('setup110'):
+ if '--settings' not in sys.argv and not app.h.get('setup120'):
   def first():
-   components.show(app);app.h['setup110']=True;app.save()
+   components.show(app);app.h['setup120']=True;app.save()
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()

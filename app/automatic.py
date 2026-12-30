@@ -136,7 +136,7 @@ class Auto:
                 self.root.deiconify();self.root.lift()
                 for ch in self.windows.values():ch.w.deiconify()
                 if op=='quit':return self.quit()
-        if self.busy or not self.v.d['route']:return
+        if self.h.get('paused120') or self.busy or not self.v.d['route']:return
         d=self.v.d
         now=timestamp()
         active={r['id']:r for room in self.rooms for m in room['list'] for r in m['targets'] if not r.get('reply') and r['id'] in d['sent'] and r['id'] not in d['used']}
