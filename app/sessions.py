@@ -12,8 +12,8 @@ def locate(a):
   if gemini_agent.state()!='configured':raise LinkError('Gemini CLI 설치 · Google 로그인을 먼저 완료하세요.')
   return Path(gemini_agent.context()[0][0]).resolve()
  name='codex' if a=='GPT' else 'claude'
- p=shutil.which(name if sys.platform=='darwin' else name+'.exe')
- if not p:
+ p=shutil.which(name if os.name!='nt' else name+'.exe')
+ if not p and os.name=='nt':
   bins=[Path.home()/'.local/bin'/(name+'.exe')]
   if a=='GPT':
    root=Path(os.environ.get('APPDATA',str(Path.home())))/'npm/node_modules/@openai/codex'

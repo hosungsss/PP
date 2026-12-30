@@ -41,7 +41,7 @@ def adjacent_shards(ts):
     return [(day+datetime.timedelta(days=k)).strftime('%Y-%m-%d') for k in (0,1)]
 
 def binary(name):
-    if sys.platform=='darwin':
+    if os.name!='nt':
         import shutil
         path=shutil.which(name)
         if not path:raise LinkError('설치 및 진단에서 '+name+' 설치를 확인하세요.')

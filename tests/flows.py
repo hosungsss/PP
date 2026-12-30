@@ -156,7 +156,7 @@ with ExitStack() as ctx:
   assert any('계정 로그인 확인' in l['text'] for l in find(w,tk.Label))
   click(w,'연결 설정');assert not w.winfo_exists()
  print('PASS five login buttons, state refresh, settings')
- with patch.object(lc.os,'startfile',create=True) as sf,patch.object(lc.sessions,'locate',return_value=home/'cli.exe'),patch.object(lc.subprocess,'Popen') as spawn,patch.object(lc.shutil,'which',return_value='/test/node'):
+ with patch.object(lc.sys,'platform','win32'),patch.object(lc.os,'startfile',create=True) as sf,patch.object(lc.sessions,'locate',return_value=home/'cli.exe'),patch.object(lc.subprocess,'Popen') as spawn,patch.object(lc.shutil,'which',return_value='/test/node'):
   for a in lc.WEB:lc.start(a);assert sf.call_args.args[0]==lc.WEB[a]
   lc.start('GPT');assert spawn.call_args.args[0][1:]==['login']
   lc.start('Claude');assert spawn.call_args.args[0][1:]==['auth','login']
@@ -186,7 +186,7 @@ with ExitStack() as ctx:
  app.config('AI 연결','Gemini')
  called=[]
  replace(os,'startfile',lambda p:called.append(Path(p).name))
- click(app.dialog,'Gemini CLI 설치 · Google 로그인');assert called==['GeminiSetup.cmd']
+ with patch.object(d.login_center,'start',lambda name:called.append(name)):click(app.dialog,'Gemini CLI 설치 · Google 로그인');assert called==(['GeminiSetup.cmd'] if os.name=='nt' else ['Gemini'])
  print('PASS config, audio controls, preview callback, audit, encrypted backup, Gemini installer callback')
  app.config()
  auth=[]

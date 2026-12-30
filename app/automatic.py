@@ -32,7 +32,7 @@ def invoke(binding,name,uid,task):
         import sessions
         return sessions.run(binding,name,task)
     path=Path(binding['path'])
-    require(name in LOCAL and path.is_absolute() and path.suffix.lower()=='.exe' and fingerprint(path)==binding['sha'])
+    require(name in LOCAL and path.is_absolute() and (path.suffix.lower()=='.exe' if os.name=='nt' else path.is_file() and os.access(path,os.X_OK)) and fingerprint(path)==binding['sha'])
     result=subprocess.run([str(path)],cwd=path.parent,env={k:v for k,v in os.environ.items() if k.upper() in 'PATH SYSTEMROOT WINDIR TEMP TMP HOME USERPROFILE APPDATA LOCALAPPDATA PROGRAMDATA USERNAME LANG'.split()},input=dump(dict(version=1,agent=name,request_id=uid,question=task))+b'\n',
         stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=120,check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     require(len(result.stdout)<=400000)

@@ -33,7 +33,7 @@ root.report_callback_exception=fail
 root.update()
 print('PASS main window',flush=True)
 import automatic,link_clients,connectors
-for ver in ('080','081','082','090','091','100','110','120','130','131','132','133'):
+for ver in ('080','081','082','090','091','100','110','120','130','131','132','133','140'):
  for a in ['GPT','Claude','Gemini']:
   target=link_clients.paths(home/ver)[a].parent/(ver+a+'.test')
   folder2=home/'cfg'
@@ -43,11 +43,11 @@ for ver in ('080','081','082','090','091','100','110','120','130','131','132','1
   generate(ver)
   link_clients.merge(a,target,folder2)
   before=target.read_bytes()
-  generate('140')
+  generate('141')
   link_clients.merge(a,target,folder2)
-  assert b'PpalliPpalli140' in target.read_bytes() and any(x.read_bytes()==before for x in target.parent.glob(target.name+'*.bak'))
+  assert b'PpalliPpalli141' in target.read_bytes() and any(x.read_bytes()==before for x in target.parent.glob(target.name+'*.bak'))
   assert link_clients.merge(a,target,folder2)=='이미 등록됨'
-  custom=target.read_bytes().replace(b'PpalliPpalli140',b'Custom')
+  custom=target.read_bytes().replace(b'PpalliPpalli141',b'Custom')
   target.write_bytes(custom)
   try:link_clients.merge(a,target,folder2)
   except ValueError:pass
@@ -63,7 +63,7 @@ def read(side,u):
  seen.append(u)
  if u!=ids[-1]:raise TimeoutError()
  return 'ok'
-e=types.SimpleNamespace(spec={},pending_replies=lambda p:p,read=read)
+e=types.SimpleNamespace(spec={},pending_replies=lambda p,at:p,read=read)
 with patch.object(relay,'unpack',return_value='reply'):
  assert not dispatch(vault,e,'/scan',dict(ids=ids))
  assert dispatch(vault,e,'/scan',dict(ids=ids))[0]['id']==ids[-1] and seen[20]==ids[-1]

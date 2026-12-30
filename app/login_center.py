@@ -34,8 +34,18 @@ def check(a):
  return ('ok','계정 로그인 확인') if ok else ('wait','구독 계정으로 로그인 필요')
 def open_site(url):
  if sys.platform=='darwin':subprocess.Popen(['/usr/bin/open',url])
+ elif sys.platform.startswith('linux'):subprocess.Popen(['xdg-open',url])
  else:os.startfile(url)
 def start(a):
+ if sys.platform.startswith('linux') and a not in WEB:
+  terminal=shutil.which('x-terminal-emulator') or shutil.which('xterm')
+  if not terminal:raise LinkError('x-terminal-emulator 또는 xterm 설치가 필요합니다.')
+  if a=='Gemini':
+   if not gemini_agent.CLI.is_file():raise LinkError('설치 및 진단에서 Gemini CLI를 설치하세요.')
+   args=[sys.executable,'-B',str(BASE/'gemini_agent.py'),'--login']
+  else:args=[str(sessions.locate(a))]+(['login'] if a=='GPT' else ['auth','login'])
+  subprocess.Popen([terminal,'-e',*args],cwd=Path.home())
+  return '터미널에서 로그인을 완료하세요.'
  if sys.platform=='darwin' and a not in WEB:
   subprocess.Popen(['/usr/bin/open','-a','Terminal',str(BASE/(a+'.command'))])
   return '터미널과 브라우저에서 계정 인증을 완료하세요.'
