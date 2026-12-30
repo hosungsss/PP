@@ -11,7 +11,7 @@ def check(report):
         compile(p.read_bytes(),p.name,'exec')
     report('03 import')
     import tkinter, desktop,relay,start,approval,gemini_agent,relay_mcp,link_clients
-    import components,login_center,sessions,automatic,rabbit_tray,win32gui,win32api,win32con
+    import updater,workbench,components,login_center,sessions,automatic,rabbit_tray,win32gui,win32api,win32con
     import keyring.backends.Windows,win32cred,cryptography,nacl
     import selfcheck
     report('04 display')
@@ -25,7 +25,7 @@ def check(report):
     report('06 PASS')
 
 if __name__=='__main__':
-    log=Path(os.environ.get('TEMP') or tempfile.gettempdir())/'PpalliPpalli-133-check.log'
+    log=Path(os.environ.get('TEMP') or tempfile.gettempdir())/'PpalliPpalli-140-check.log'
     stage=1
     def report(message):
         global stage

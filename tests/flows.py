@@ -297,7 +297,8 @@ print(json.dumps(dict(agent=x['agent'],request_id=x['request_id'],answer=x['agen
   ch=app.direct(a)
   ch.input.delete('1.0','end');ch.input.insert('1.0','검증용 테스트');ch.send()
   r=ch.d['list'][-1]['targets'][0];rec=v.d['sent'][r['id']]
-  assert rec['stage']=='post'
+  assert rec['stage']=='post' and rec['due']>=rec['at']+5
+  rec['due']=0
   assert Vault(v.path).d['sent'][r['id']]['packet']['id']==r['id']
   def drive_once():
    app.pump();wait()
@@ -351,6 +352,7 @@ else:
    ch=app.direct(a)
    ch.input.delete('1.0','end');ch.input.insert('1.0','자동 확인');ch.input.focus_force();root.update();ch.input.event_generate('<Return>');root.update()
    r=ch.d['list'][-1]['targets'][0]
+   v.d["sent"][r["id"]]["due"]=0
    for i in range(5):
     if r.get('reply'):break
     app.nextscan=0;app.pump();wait()
@@ -373,6 +375,7 @@ else:
   assert mailbox9.folder(agent) in clip[0]
   ch=app.direct(agent);ch.input.delete('1.0','end');ch.input.insert('1.0','자동 회신 테스트');ch.send()
   r=ch.d['list'][-1]['targets'][0];uid=r['id']
+  v.d['sent'][uid]['due']=0
   app.pump();wait()
   path=mailbox9.folder(agent)+uid+'.txt'
   raw=files[path]
