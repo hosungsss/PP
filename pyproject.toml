@@ -19,6 +19,7 @@ select = ["E9", "F"]
 "tests/premium_test.py" = ["F401", "F403", "F405"]
 "tests/stability_test.py" = ["F401", "F403", "F405"]
 "tests/studio_test.py" = ["F401", "F403", "F405"]
+"tests/intelligent_test.py" = ["F401", "F403", "F405"]
 # MCP stdio 수동 점검 스니펫(실행 시 base 변수를 앱에서 받는다)
 "tests/mcpcheck.py" = ["F401", "F821"]
 

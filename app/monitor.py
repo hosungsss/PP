@@ -6,7 +6,7 @@ from tkinter import ttk,messagebox as mb,filedialog
 from pathlib import Path
 import components,login_center,mailbox9
 from secure import new_id,timestamp
-from exchange import Exchange,gh_api
+from exchange import Exchange
 
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
