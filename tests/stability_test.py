@@ -55,7 +55,7 @@ with patch.object(app,'job') as job:
  app.pump();assert job.called
 print('PASS individual approval preserved')
 v.d['sent'][r['id']].update(stage=None,state='기록 완료')
-with patch.object(app,'job',side_effect=lambda f,cb:cb(f())),patch.object(d,'Exchange') as ex,patch.object(d,'dispatch',return_value=[]) as dispatch_mock:
+with patch.object(app,'job',side_effect=lambda f,cb,**kw:cb(f())),patch.object(d,'Exchange') as ex,patch.object(d,'dispatch',return_value=[]) as dispatch_mock:
  app.scan(True)
  ex.assert_called_once_with(v.d['route'],readonly=True)
  snap=dispatch_mock.call_args.args[0].d

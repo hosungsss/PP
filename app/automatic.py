@@ -1,11 +1,29 @@
 """Durable outbox and optional, user-selected stdio providers."""
 import mailbox9
-import hashlib, json, subprocess, os, time
+import hashlib, json, subprocess, os, threading, time
 from pathlib import Path
 from filelock import FileLock
-from secure import Vault, SigningKey, PrivateKey, enc, require, new_id, unpack, envelope, digest, dump, timestamp, screen
+from secure import Vault, SigningKey, PrivateKey, enc, require, new_id, unpack, envelope, digest, dump, timestamp, review_reply
 from exchange import Exchange, LinkError
 LOCAL=('피클','뮤즈')
+
+class KeyedLocks:
+    """Per-peer / per-room busy locks. Replaces the single global busy flag so several peers can be
+    processed at the same time (group rooms) while the same peer never runs two jobs at once."""
+    def __init__(self):self._held=set();self._lock=threading.Lock()
+    def acquire(self,key):
+        with self._lock:
+            if key in self._held:return False
+            self._held.add(key);return True
+    def release(self,key):
+        with self._lock:self._held.discard(key)
+    def busy(self,key=None):
+        with self._lock:return bool(self._held) if key is None else key in self._held
+    def keys(self):
+        with self._lock:return set(self._held)
+    def __len__(self):
+        with self._lock:return len(self._held)
+
 def fingerprint(path):
     with Path(path).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 
@@ -20,20 +38,23 @@ def invoke(binding,name,uid,task):
     require(len(result.stdout)<=400000)
     obj=json.loads(result.stdout)
     require(obj['agent']==name and obj['request_id']==uid)
-    screen(obj['answer'])
-    return obj['answer']
+    # 회신은 유실시키지 않는다: 고위험 비밀은 가리고 이메일·전화번호·지시 문구는 경고만 붙여 보존한다.
+    return review_reply(obj['answer'])
 
-def put(e,side,pkt,check):
-    uid=pkt['id']
+def put(e,side,pkt,check,sharded=False):
+    uid=pkt['id'];at=None
+    if sharded:
+        h=pkt.get('packet',{}).get('h',{}) if isinstance(pkt.get('packet'),dict) else {}
+        at=h.get('at') if isinstance(h,dict) else None
     if check:
         if e.remote:
             from exchange import gh_api
-            exists=bool(gh_api(e.base+side+'/'+uid+'.json',missing=True))
+            exists=bool(gh_api(e.base+side+'/'+uid+'.json',missing=True)) or (sharded and e.exists(side,uid,at=at))
         else:exists=uid in e.names(side)
         if exists:
-            require(digest(e.read(side,uid))==digest(pkt),'CONFLICT')
+            require(digest(e.read(side,uid,at=at))==digest(pkt),'CONFLICT')
             return
-    e.write(side,pkt)
+    e.write(side,pkt,sharded=sharded)
 
 def answer(folder,spec,name,uid,binding,expected):
     path=folder/(name+'.vault')
@@ -87,6 +108,8 @@ class Auto:
         self.prefs=self.h.setdefault('delivery',{})
         self.mail=self.h.setdefault('github_readable',{})
         self.adapters=self.h.setdefault('providers',{})
+        self.locks=getattr(self,'locks',None) or KeyedLocks()
+        self.max_concurrent=getattr(self,'max_concurrent',4)
         self.nextscan=time.monotonic()+4
         self.delay=5
         self.tray=None
@@ -120,7 +143,8 @@ class Auto:
         d=self.v.d
         uid,name=r['id'],r['agent']
         if uid in d['sent'] or uid in d['used'] or not d['route'] or name not in d['peers']:return
-        try:p=envelope(self.v,name,uid,m['task'])
+        import context
+        try:p=envelope(self.v,name,uid,context.prompt(m['task'],m.get('context')))
         except ValueError:
             r['blocked']=True
             return
@@ -135,7 +159,7 @@ class Auto:
                 self.root.deiconify();self.root.lift()
                 for ch in self.windows.values():ch.w.deiconify()
                 if op=='quit':return self.quit()
-        if getattr(self,'confirming_cancel',False) or self.h.get('paused120') or self.busy or not self.v.d['route']:return
+        if getattr(self,'confirming_cancel',False) or self.h.get('paused120') or not self.v.d['route']:return
         d=self.v.d
         now=timestamp()
         active=((r['id'],r) for room in self.rooms for m in room['list'] for r in m['targets']
@@ -156,6 +180,9 @@ class Auto:
             if stage!='post':pending=True
             if stage not in ('post','adapter') or rec['due']>now:continue
             name=rec['peer']
+            key=('peer',name)
+            if self.locks.busy(key):continue
+            if len(self.locks)>=self.max_concurrent:break
             if rec.get('plain') and not self.mail.get(name):
                 rec.update(stage=None,state='평문 전송 취소');rec.pop('packet',None);self.save();self.repaint();continue
             binding=self.adapters.get(name)
@@ -166,7 +193,7 @@ class Auto:
             rec['state']='답변 처리 중' if stage=='adapter' else ('재전송 중' if rec['tries']>1 else '전송 중')
             self.v.event('attempt',uid)
             self.repaint()
-            def work():
+            def work(rec=rec,stage=stage,uid=uid,name=name,binding=binding,spec=spec):
                 try:
                     if rec.get('plain'):mailbox9.post(Exchange(spec),rec,uid)
                     elif stage=='post':put(Exchange(spec),'inbox',rec['packet'],rec['tries']>1)
@@ -176,7 +203,7 @@ class Auto:
                     if stage=='adapter':return '!'+str(err)
                     return str(err)
                 except Exception as err:return str(err) if isinstance(err,LinkError) else '연결 또는 응답 확인 필요'
-            def finish(error):
+            def finish(error,rec=rec,r=r,stage=stage,uid=uid):
                 if error.startswith('!'):
                     rec.update(state='자동 응답 중단 · '+error[1:],stage=None)
                     self.status.set(error[1:])
@@ -193,8 +220,7 @@ class Auto:
                 self.v.event('sync_result',uid)
                 self.repaint()
             self.silent=True
-            self.job(work,finish)
-            return
+            self.job(work,finish,key=key)
         if pending and time.monotonic()>=self.nextscan:
             self.nextscan=time.monotonic()+self.delay
             self.delay=min(60,self.delay*2)

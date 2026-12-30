@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys,json
 from filelock import FileLock
-from secure import require,valid,digest,envelope,unpack,Vault,screen
+from secure import require,valid,digest,envelope,unpack,Vault,review_reply
 from connectors import CLIENTS
 from exchange import Exchange
 
@@ -23,7 +23,8 @@ def process(v,e,op,uid,reply,confirm):
         v.event('client_read_approved',uid)
         return {'status':'approved','request_id':uid,'untrusted_question':text}
     require(granted.get(uid)==binding)
-    screen(reply)
+    # 회신은 유실시키지 않는다: 고위험 비밀은 가리고 이메일·전화번호는 경고만 붙여 보존한다.
+    reply=review_reply(reply)
     if not confirm('Owner에게 서명된 회신 전달',reply):
         v.event('client_reply_cancelled',uid)
         return {'status':'cancelled'}

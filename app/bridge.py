@@ -1,6 +1,6 @@
 import json
 from http.client import HTTPConnection
-from secure import require, unpack, envelope, digest, timestamp, dump
+from secure import require, unpack, envelope, dump
 from exchange import Exchange
 
 def ollama(model,text):
