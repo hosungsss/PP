@@ -38,6 +38,6 @@ class Tray:
         atom=g.RegisterClass(wc)
         self.hwnd=g.CreateWindow(atom,'',0,0,0,0,0,0,0,wc.hInstance,None)
         icon=g.LoadImage(0,str(Path(__file__).with_name('Rabbit.ico')),c.IMAGE_ICON,16,16,c.LR_LOADFROMFILE)
-        g.Shell_NotifyIcon(g.NIM_ADD,(self.hwnd,1,g.NIF_ICON|g.NIF_MESSAGE|g.NIF_TIP,msg,icon,'빨리빨리 1.1.0 · 열기 / 우클릭 종료'))
+        g.Shell_NotifyIcon(g.NIM_ADD,(self.hwnd,1,g.NIF_ICON|g.NIF_MESSAGE|g.NIF_TIP,msg,icon,'빨리빨리 1.3.1 · 열기 / 우클릭 종료'))
         self.ready=True
         g.PumpMessages()
