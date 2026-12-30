@@ -1,0 +1,196 @@
+"""Durable outbox and optional, user-selected stdio providers."""
+import mailbox9
+import hashlib, json, subprocess, os, time
+from pathlib import Path
+from filelock import FileLock
+from secure import Vault, SigningKey, PrivateKey, enc, require, new_id, unpack, envelope, digest, dump, timestamp, screen
+from exchange import Exchange, LinkError
+LOCAL=('피클','뮤즈')
+def fingerprint(path):
+    with Path(path).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+
+def invoke(binding,name,uid,task):
+    if binding.get('cli'):
+        import sessions
+        return sessions.run(binding,name,task)
+    path=Path(binding['path'])
+    require(name in LOCAL and path.is_absolute() and path.suffix.lower()=='.exe' and fingerprint(path)==binding['sha'])
+    result=subprocess.run([str(path)],cwd=path.parent,env={k:v for k,v in os.environ.items() if k.upper() in 'PATH SYSTEMROOT WINDIR TEMP TMP HOME USERPROFILE APPDATA LOCALAPPDATA PROGRAMDATA USERNAME LANG'.split()},input=dump(dict(version=1,agent=name,request_id=uid,question=task))+b'\n',
+        stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=120,check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    require(len(result.stdout)<=400000)
+    obj=json.loads(result.stdout)
+    require(obj['agent']==name and obj['request_id']==uid)
+    screen(obj['answer'])
+    return obj['answer']
+
+def put(e,side,pkt,check):
+    uid=pkt['id']
+    if check:
+        if e.remote:
+            from exchange import gh_api
+            exists=bool(gh_api(e.base+side+'/'+uid+'.json',missing=True))
+        else:exists=uid in e.names(side)
+        if exists:
+            require(digest(e.read(side,uid))==digest(pkt),'CONFLICT')
+            return
+    e.write(side,pkt)
+
+def answer(folder,spec,name,uid,binding,expected):
+    path=folder/(name+'.vault')
+    with FileLock(str(path)+'.lock',timeout=1):
+        a=Vault(path)
+        require(a.d['name']==name and a.d['route']==spec)
+        e=Exchange(spec)
+        q=e.read('inbox',uid)
+        require(digest(q)==expected)
+        saved=a.d['used'].get(uid)
+        if not saved:
+            task=unpack(a,q,uid,'Owner')
+            a.d['used'][uid]={'started':True}
+            a.event('adapter_started',uid)
+            try:result=invoke(binding,name,uid,task)
+            except Exception as err:
+                raise LinkError(str(err) if isinstance(err,LinkError) else '응답 확인 실패 · 로그인과 사용량 확인 후 새 요청을 보내세요.') from None
+            saved={'packet':envelope(a,'Owner',uid,result,expected)}
+            a.d['used'][uid]=saved
+            a.event('adapter_answer_saved',uid)
+        if saved.get('written'):return
+        if 'packet' not in saved:raise LinkError('자동 응답을 확인하지 못했습니다. 중복 호출을 막기 위해 중단했습니다.')
+        check=saved.get('attempted',False)
+        saved['attempted']=True
+        a.event('adapter_write_reserved',uid)
+        put(e,'outbox',saved['packet'],check)
+        a.d['used'][uid]={'written':True}
+        a.event('adapter_written',uid)
+
+def diagnose(spec):
+    def temporary(name):
+        a=object.__new__(Vault)
+        a.d=dict(name=name,sign=enc(bytes(SigningKey.generate())),box=enc(bytes(PrivateKey.generate())),used={},peers={})
+        return a
+    owner,peer=temporary('Owner'),temporary('QA')
+    owner.d['peers']['QA']=peer.public()
+    peer.d['peers']['Owner']=owner.public()
+    e=Exchange(spec)
+    uid=new_id()
+    packet=envelope(owner,'QA',uid,'QA ping')
+    e.write('inbox',packet)
+    require(unpack(peer,e.read('inbox',uid),uid,'Owner')=='QA ping')
+    response=envelope(peer,'Owner',uid,'QA pong',digest(packet))
+    e.write('outbox',response)
+    require(uid in e.pending_replies({uid}))
+    require(unpack(owner,e.read('outbox',uid),uid,'QA',digest(packet))=='QA pong')
+    return uid
+
+class Auto:
+    def init_auto(self):
+        self.prefs=self.h.setdefault('delivery',{})
+        self.mail=self.h.setdefault('github_readable',{})
+        self.adapters=self.h.setdefault('providers',{})
+        self.nextscan=time.monotonic()+4
+        self.delay=5
+        self.tray=None
+        if os.name=='nt':
+            from rabbit_tray import Tray
+            self.tray=Tray()
+            self.root.protocol('WM_DELETE_WINDOW',self.hide)
+        self.root.after(700,self.pump)
+    def hide(self):
+        if not self.tray or not self.tray.ready:self.root.iconify();return
+        self.save()
+        for ch in self.windows.values():ch.w.withdraw()
+        self.root.withdraw()
+    def repaint(self):
+        for w in list(self.windows.values()):
+            if w.w.winfo_exists():w.render()
+        self.refresh()
+    def status_for(self,name):
+        d=self.v.d
+        if self.mail.get(name):return 'GitHub 평문 · 예약 회신 대기'
+        if name not in d['peers']:return '키 미등록 · 수동 전달'
+        state='자동 기록' if self.prefs.get(name) else '개별 승인'
+        if name in LOCAL:state+=' · '+('어댑터 지정' if name in self.adapters else '응답 연결 필요')
+        elif name in self.adapters:state+=' · 로그인 CLI 지정'
+        else:state+=' · 클라이언트 승인 필요'
+        recent=self.h.get('receipt',{}).get(name)
+        for uid,rec in reversed(self.v.d['sent'].items()):
+            if rec['peer']==name and uid not in d['used'] and rec.get('stage'):
+                return state.split(' · ')[0]+' · '+rec['state']
+        return state+(' · 회신 '+recent if recent else '')
+    def reserve(self,m,r):
+        d=self.v.d
+        uid,name=r['id'],r['agent']
+        if uid in d['sent'] or uid in d['used'] or not d['route'] or name not in d['peers']:return
+        try:p=envelope(self.v,name,uid,m['task'])
+        except ValueError:
+            r['blocked']=True
+            return
+        d['sent'][uid]=dict(peer=name,hash=digest(p),at=timestamp(),state='전송 대기',packet=p,stage='post',tries=0,due=0,
+            provider=self.adapters.get(name,{}).get('sha') if self.prefs.get(name) else None)
+        self.v.event('queued',uid)
+    def pump(self):
+        self.root.after(700,self.pump)
+        if self.tray:
+            op=self.tray.action()
+            if op:
+                self.root.deiconify();self.root.lift()
+                for ch in self.windows.values():ch.w.deiconify()
+                if op=='quit':return self.quit()
+        if self.busy or not self.v.d['route']:return
+        d=self.v.d
+        now=timestamp()
+        active={r['id']:r for room in self.rooms for m in room['list'] for r in m['targets'] if not r.get('reply') and r['id'] in d['sent'] and r['id'] not in d['used']}
+        pending=False
+        for uid,r in active.items():
+            rec=d['sent'][uid]
+            if now-rec['at']>=86400:
+                if rec['state']!='만료':
+                    rec.update(state='만료',stage=None);rec.pop('packet',None);self.save();self.repaint()
+                continue
+            stage=rec.get('stage')
+            if stage!='post':pending=True
+            if stage not in ('post','adapter') or rec['due']>now:continue
+            name=rec['peer']
+            if rec.get('plain') and not self.mail.get(name):
+                rec.update(stage=None,state='평문 전송 취소');rec.pop('packet',None);self.save();self.repaint();continue
+            binding=self.adapters.get(name)
+            if stage=='adapter' and (not binding or binding['sha']!=rec['provider'] or not self.prefs.get(name)):
+                rec.update(state='연결 설정 변경 · 중단',stage=None);self.save();self.repaint();continue
+            spec=d['route']
+            rec['tries']+=1
+            rec['state']='답변 처리 중' if stage=='adapter' else ('재전송 중' if rec['tries']>1 else '전송 중')
+            self.v.event('attempt',uid)
+            self.repaint()
+            def work():
+                try:
+                    if rec.get('plain'):mailbox9.post(Exchange(spec),rec,uid)
+                    elif stage=='post':put(Exchange(spec),'inbox',rec['packet'],rec['tries']>1)
+                    else:answer(self.v.path.parent,spec,name,uid,binding,rec['hash'])
+                    return ''
+                except LinkError as err:
+                    if stage=='adapter':return '!'+str(err)
+                    return str(err)
+                except Exception as err:return str(err) if isinstance(err,LinkError) else '연결 또는 응답 확인 필요'
+            def finish(error):
+                if error.startswith('!'):
+                    rec.update(state='자동 응답 중단 · '+error[1:],stage=None)
+                    self.status.set(error[1:])
+                elif error:
+                    retry=rec['tries']<4
+                    rec.update(state=('재시도 대기' if retry else '실패 · 확인 필요'),due=timestamp()+5*2**(rec['tries']-1))
+                    if not retry:rec.update(stage='failed',failed=stage)
+                    self.status.set(error)
+                else:
+                    rec.pop('packet',None)
+                    r['sent']=True
+                    rec.update(state='기록 완료',tries=0,due=0,stage='adapter' if stage=='post' and rec.get('provider') else None)
+                    self.delay=5;self.nextscan=time.monotonic()+(1 if stage=='adapter' else 5)
+                self.v.event('sync_result',uid)
+                self.repaint()
+            self.silent=True
+            self.job(work,finish)
+            return
+        if pending and time.monotonic()>=self.nextscan:
+            self.nextscan=time.monotonic()+self.delay
+            self.delay=min(60,self.delay*2)
+            self.scan(True)
