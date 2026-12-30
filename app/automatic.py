@@ -106,16 +106,15 @@ class Auto:
         self.refresh()
     def status_for(self,name):
         d=self.v.d
-        if self.mail.get(name):return 'GitHub 평문 · 예약 회신 대기'
+        latest=max((rec for uid,rec in d['sent'].items() if rec['peer']==name and uid not in d['used'] and rec.get('stage')),key=lambda rec:rec['at'],default=None)
+        if self.mail.get(name):return 'GitHub 평문 · '+(latest['state'] if latest else '예약 전달 설정')
         if name not in d['peers']:return '키 미등록 · 수동 전달'
         state='자동 기록' if self.prefs.get(name) else '개별 승인'
         if name in LOCAL:state+=' · '+('어댑터 지정' if name in self.adapters else '응답 연결 필요')
         elif name in self.adapters:state+=' · 로그인 CLI 지정'
         else:state+=' · 클라이언트 승인 필요'
         recent=self.h.get('receipt',{}).get(name)
-        for uid,rec in reversed(self.v.d['sent'].items()):
-            if rec['peer']==name and uid not in d['used'] and rec.get('stage'):
-                return state.split(' · ')[0]+' · '+rec['state']
+        if latest:return state.split(' · ')[0]+' · '+latest['state']
         return state+(' · 회신 '+recent if recent else '')
     def reserve(self,m,r,*,auto_post=False):
         d=self.v.d
@@ -125,7 +124,7 @@ class Auto:
         except ValueError:
             r['blocked']=True
             return
-        d['sent'][uid]=dict(peer=name,hash=digest(p),at=timestamp(),state='전송 대기',packet=p,auto_post=auto_post,stage='post',tries=0,due=0,
+        d['sent'][uid]=dict(peer=name,hash=digest(p),at=timestamp(),state='전송 대기',packet=p,auto_post=auto_post,stage='post',tries=0,due=timestamp()+5 if auto_post else 0,
             provider=self.adapters.get(name,{}).get('sha') if self.prefs.get(name) else None)
         self.v.event('queued',uid)
     def pump(self):
@@ -136,12 +135,13 @@ class Auto:
                 self.root.deiconify();self.root.lift()
                 for ch in self.windows.values():ch.w.deiconify()
                 if op=='quit':return self.quit()
-        if self.h.get('paused120') or self.busy or not self.v.d['route']:return
+        if getattr(self,'confirming_cancel',False) or self.h.get('paused120') or self.busy or not self.v.d['route']:return
         d=self.v.d
         now=timestamp()
-        active={r['id']:r for room in self.rooms for m in room['list'] for r in m['targets'] if not r.get('reply') and r['id'] in d['sent'] and r['id'] not in d['used']}
+        active=((r['id'],r) for room in self.rooms for m in room['list'] for r in m['targets']
+                if not r.get('reply') and r['id'] in d['sent'] and r['id'] not in d['used'])
         pending=False
-        for uid,r in active.items():
+        for uid,r in active:
             rec=d['sent'][uid]
             if rec['state'].endswith('취소'):continue
             if rec.get('stage')=='post' and rec.get('auto_post',bool(rec.get('provider'))) and not self.prefs.get(rec['peer']):

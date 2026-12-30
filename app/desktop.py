@@ -1,5 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
-import premium
+import premium,workbench
 import mailbox9,login_center,components
 import tkinter as tk
 from ui import glyph,art,rounded,bubble as speech
@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.3.3');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.4.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -105,6 +105,8 @@ class App(Auto):
   glyph(head,'새 채팅','new',self.group).pack(side='right',padx=3)
   self.theme_btn=button(head,'☀' if root.night else '☾',lambda:premium.toggle(self),'#eef2f8',size=17)
   self.theme_btn.pack(side='right',padx=5)
+  button(head,'통합 검색',lambda:workbench.search(self),'#eef2f8',size=12).pack(side='right')
+  root.bind('<Control-Shift-F>',lambda e:workbench.search(self))
   self.query=tk.StringVar()
   shell=rounded(root,'#f3f5f8',14);shell.configure(height=40);shell.pack(fill='x',padx=18,pady=(0,7))
   line=frame(shell,'#f3f5f8');line.place(x=9,y=4,relwidth=1,width=-18,height=32)
@@ -172,7 +174,8 @@ class App(Auto):
     if q in (a+' '+connectors.CLIENTS.get(a,'')).lower():self.row(a)
    if not self.body.winfo_children():label(self.body,'검색 결과가 없습니다.',fg=GRAY).pack(pady=20)
  def latest(self,d):
-  return max([d.get('created','')]+[m['at'] for m in d['list']]+[r.get('time','') for m in d['list'] for r in m['targets']])
+  return max(d.get('created',''),max((m['at'] for m in d['list']),default=''),
+             max((r.get('time','') for m in d['list'] for r in m['targets']),default=''))
  def unread(self,d):return sum(bool(r.get('unread')) for m in d['list'] for r in m['targets'])
  def fold(self,k):self.folds[k]=not self.folds.get(k);self.refresh();self.save()
  def row(self,a):
@@ -307,6 +310,7 @@ class App(Auto):
    return items+mailbox9.scan(e,snap.d,plain)
   def accept(items):
    d['mail_checks']=snap.d.get('mail_checks',{})
+   if snap.d.get('mail_errors'):self.status.set('일부 회신 조회 실패 · 자동 재확인 대기')
    if snap.d.get('invalid_mail'):self.status.set('회신 보류 · 질문 변경 또는 답변 형식을 확인하세요.')
    d["scan_deferred"]=snap.d.get("scan_deferred",{})
    for x in items:
@@ -329,7 +333,7 @@ class App(Auto):
     completed+=int(studio.prepare(d))
    if changed and id(d) in self.windows:self.windows[id(d)].render()
   if count and getattr(self.tray,'notice',None) and self.sound.get("desktop",True):self.tray.notice(count)
-  if count:self.save();self.repaint();notify(self.sound);self.status.set('새 회신 '+str(count)+'건'+(' · 그룹 검토 준비 완료' if completed else ''))
+  if count:self.save();self.refresh();notify(self.sound);self.status.set('새 회신 '+str(count)+'건'+(' · 그룹 검토 준비 완료' if completed else ''))
  def send(self,m,r,ch):
   from secure import envelope,digest
   if self.busy:return mb.showinfo('작업 중','잠시 뒤 다시 시도하세요.',parent=ch.w)
@@ -619,6 +623,8 @@ class Chat:
   glyph(row,'연결 방법','link',lambda:app.config('AI 연결',self.names[0] if self.names else None)).pack(side='left')
   glyph(row,'검색','search',self.search).pack(side='left')
   glyph(row,'☺','smile',self.emoji).pack(side='left')
+  self.clip=button(row,'＋',lambda:workbench.clip(self),size=12)
+  self.clip.pack(side='left');workbench.indicator(self)
   self.meter=label(row,'',11,fg=GRAY);self.meter.pack(side='right',padx=4)
   self.input=t=tk.Text(bottom,height=3,bd=0,padx=8,pady=4,highlightthickness=0,wrap='word',font=(FONT,-round(15*app.root.factor)),undo=True)
   self.cue=cue=label(t,'메시지를 입력하세요',14,fg=GRAY)
@@ -660,7 +666,7 @@ class Chat:
   self.flow.bind('<Configure>',self.resize,add='+')
   premium.restore(self)
   premium.enable_drop(self)
-  self.render()
+  self.focus_msg=self.page_msg=None;self.render();workbench.clock(self)
  def persist_draft(self):
   self.draft_id=None
   if self.d.get('draft')!=self.input.get('1.0','end-1c'):
@@ -688,14 +694,17 @@ class Chat:
   if self.debounce:self.w.after_cancel(self.debounce);self.debounce=None
   self.findbar.pack_forget();self.findtext.delete(0,'end')
  def newest(self):
+  self.page_msg=self.focus_msg=None
   self.hide_search()
   unread=[(i,r) for i,m in enumerate(self.d['list']) for r in m['targets'] if r.get('unread')]
   self.follow=True;self.anchor=None
   if unread:
-   i,r=unread[0];self.limit=max(self.limit,len(self.d['list'])-i);self.jump=r['id']
+   i,r=unread[0];self.jump=r['id']
+   if len(self.d['list'])-i>self.limit:self.page_msg=self.d['list'][i]
   self.render('')
   self.input.focus_set()
  def reset_search(self):
+  self.page_msg=self.focus_msg=None
   self.hide_search()
   self.follow=True;self.anchor=None;self.render('');self.input.focus_set()
  def settle(self):
@@ -705,7 +714,11 @@ class Chat:
    c=self.canvas;c.configure(scrollregion=c.bbox('all'))
    height=max(1,self.flow.winfo_height())
    target=next((b for r,b in self.answers if r['id']==self.jump),None)
-   if target:
+   focused=next((b for m,b in self.marks if m is self.focus_msg),None)
+   if focused:
+    c.yview_moveto(max(0,focused.winfo_y()-12)/height)
+    self.focus_msg=None
+   elif target:
     c.yview_moveto(max(0,target.winfo_y()-42)/height)
    elif self.anchor:
     key,offset=self.anchor
@@ -714,7 +727,9 @@ class Chat:
    elif self.follow:c.yview_moveto(1)
    self.jump=None;self.anchor=None;self.frozen=False
    self.follow=c.yview()[1]>=.995;self.schedule_read()
-  self.scroll_id=self.w.after(45,finish)
+  # Start the quiet period only after Tk has processed pending geometry changes.
+  def laid_out():self.scroll_id=self.w.after(45,finish)
+  self.scroll_id=self.w.after_idle(laid_out)
  def resize(self,e):
   self.settle()
   for b in self.bubbles:b.fit(max(195,int(e.width*.70)))
@@ -724,7 +739,7 @@ class Chat:
  def close(self):
   if not self.allow_close():return False
   premium.remember(self)
-  for task in (self.read_id,self.scroll_id,self.draft_id,self.debounce):
+  for task in (self.clock_id,self.read_id,self.scroll_id,self.draft_id,self.debounce):
    if task:self.w.after_cancel(task)
   self.app.save();self.app.windows.pop(id(self.d),None);self.w.destroy();self.app.refresh()
  def menu(self):
@@ -770,6 +785,7 @@ class Chat:
    if self.debounce:self.w.after_cancel(self.debounce)
    self.debounce=self.w.after(240,self.filter_now)
  def filter_now(self):
+  self.page_msg=self.focus_msg=None
   if self.debounce:self.w.after_cancel(self.debounce);self.debounce=None
   q=self.findtext.get().strip()
   if q!=self.query:
@@ -782,9 +798,11 @@ class Chat:
    mb.showwarning('요청','받는 친구와 1~10,000자의 메시지가 필요합니다.',parent=self.w);return 'break'
   self.d['list'].append(dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in self.names]))
   msg=self.d['list'][-1]
+  if self.d.get('pending_image'):
+   msg['image']=self.d.pop('pending_image');workbench.indicator(self)
   for r in msg['targets']:
    if self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
-    mailbox9.reserve(self.app.v,msg,r)
+    mailbox9.reserve(self.app.v,msg,r,grace=5)
    elif self.app.prefs.get(r['agent']):self.app.reserve(msg,r,auto_post=True)
   self.input.delete('1.0','end');self.input.edit_reset();self.app.save();self.reset_search();self.app.refresh();return 'break'
  def copy(self,t):
@@ -810,7 +828,7 @@ class Chat:
    y=self.canvas.canvasy(0)
    key,mark=next(((m,b) for m,b in reversed(self.marks) if b.winfo_y()<=y),self.marks[0])
    self.anchor=(key,y-mark.winfo_y())
-  self.frozen=True;self.marks=[];self.answers=[]
+  self.frozen=True;self.marks=[];self.answers=[];self.timers=[]
   bg={'mint':'#bfdacf','lilac':'#d6d0e7','sand':'#e6dcca'}.get(self.d.get('sky'),BLUE)
   for w in (self.canvas,self.flow):w.configure(bg=bg)
   if len(self.names)==1:
@@ -821,13 +839,19 @@ class Chat:
    item=speech(p,t,me,GOLD if me else WHITE,FONT)
    premium.message(self,item,full or t)
    self.bubbles.append(item)
-  messages=[m for m in self.d['list'] if not q or q.lower() in (m['task']+' '+ ' '.join(r.get('reply') or '' for r in m['targets'])).lower()]
+  messages=self.d['list'] if not q else [m for m in self.d['list'] if q.lower() in (m['task']+' '+ ' '.join(r.get('reply') or '' for r in m['targets'])).lower()]
   if q:button(p,'검색 결과 '+str(len(messages))+'건 · 전체 보기',self.reset_search,WHITE).pack(pady=5)
   if not messages and q:label(p,'일치하는 대화가 없습니다.',14,fg='#405268').pack(pady=18)
   if not messages and not q:
    label(p,'',image=self.app.images['rabbit']).pack(pady=(60,12))
    label(p,'무엇을 물어볼까요?',17,True).pack()
    label(p,'Ctrl + Enter로 전송  ·  Enter로 줄바꿈' if self.d.get('safe_enter') else 'Enter로 요청 작성  ·  Shift + Enter로 줄바꿈',12,fg=GRAY).pack(pady=8)
+  if self.focus_msg is not None:self.page_msg=self.focus_msg
+  if self.page_msg is not None:
+   index=next((i for i,m in enumerate(messages) if m is self.page_msg),None)
+   if index is not None and len(messages)-index>self.limit:
+    messages=messages[index:index+self.limit]
+    button(p,'최신 대화로 돌아가기',self.reset_search,WHITE).pack()
   if len(messages)>self.limit:
    def more():self.follow=False;self.limit+=60;self.render(q)
    button(p,'이전 메시지 보기',more,WHITE).pack()
@@ -840,11 +864,13 @@ class Chat:
     label(p,'  '+day+'  ',12,True,'#415c73').pack(pady=(12,2))
    at=sent.strftime('%H:%M')
    stamp=label(p,at,11,fg='#455969');stamp.pack(pady=(14,2));self.marks.append((m,stamp))
+   if m.get('image'):button(p,'로컬 사진  ·  '+m['image']['name'][:24],lambda x=m['image']:workbench.view(self,x),WHITE).pack(anchor='e',padx=16)
    original=m['task']
    if len(original)>1600 or original.count('\n')>24:
     bubble('\n'.join(original[:600].splitlines()[:10])+' …',True,original)
     button(p,'질문 전체 보기',lambda t=original:premium.reader(self,t),WHITE,size=12).pack(anchor='e',padx=17)
    else:bubble(original,True)
+   if len(m['targets'])>1:button(p,'답변 비교 및 통합',lambda x=m:workbench.compare(self,x),WHITE,size=12).pack(anchor='e',padx=15,pady=4)
    for r in m['targets']:
     a=r['agent'];uid=r['id'];rec=self.app.v.d['sent'].get(uid)
     state=r.get('source') or (rec['state'] if rec else '전달 전')
@@ -857,7 +883,8 @@ class Chat:
      except (TypeError,ValueError):pass
     tag=label(p,a+'   ·   '+state,12,True,'#344f60')
     tag.pack(anchor='w',padx=15,pady=(7,2))
-    if state=='답변 처리 중' and not r.get('reply'):premium.pulse(tag,tag['text'])
+    if rec and not r.get('reply') and (rec.get('stage') in ('post','adapter') or rec['state']=='기록 완료'):
+     self.timers.append((tag,tag['text'],rec))
     line=frame(p)
     def action(t,fn):
      k={'답변 복사':'copy','인용':'quote','♥':'heartfilled','♡':'heart'}.get(t)
@@ -881,10 +908,12 @@ class Chat:
      action('질문 복사',lambda x=m:self.copy(x['task']))
      action('회신 입력',lambda x=r:self.reply(x))
      if a in connectors.CLIENTS or a in self.app.v.d['peers']:action('교환 기록',lambda x=m,y=r:self.app.send(x,y,self))
+    elif rec.get('stage')=='post' and rec.get('packet'):
+     if rec['state'] not in ('전송 중','재전송 중'):action('전송 취소',lambda x=rec:workbench.cancel(self.app,self,x))
     elif rec['state']=='연결 설정 변경 · 중단':
      action('연결 복구',lambda x=rec:self.app.resume(x,self))
     elif rec.get('stage')=='failed':
-     action('다시 확인',lambda x=rec:self.app.retry(x))
+     action('재시도',lambda x=rec:self.app.retry(x))
     elif rec['state'].startswith('자동 응답 중단'):
      action('연결 설정',lambda n=a:self.app.config('AI 연결',n))
     elif rec['state']=='기록 완료' and not rec.get('provider') and not rec.get('plain'):
@@ -898,9 +927,9 @@ class Chat:
 def run_app(v):
  premium.dpi()
  root=tk.Tk();app=App(root,v)
- if '--settings' not in sys.argv and not app.h.get('setup133'):
+ if '--settings' not in sys.argv and not app.h.get('setup140'):
   def first():
-   components.show(app);app.h['setup133']=True;app.save()
+   components.show(app);app.h['setup140']=True;app.save()
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()

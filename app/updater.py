@@ -1,0 +1,69 @@
+"""User-initiated installer handoff from the fixed project repository."""
+import hashlib,os,re,subprocess,sys,tempfile,threading,queue
+from pathlib import Path
+from tkinter import messagebox as mb
+from exchange import gh_api,binary
+from secure import require
+REPO='repos/hosungsss/PP/releases/'
+CURRENT=(1,4,0)
+
+def select(rel,mac):
+    if not rel:return None
+    require(not rel.get('draft') and not rel.get('prerelease'))
+    tag=rel['tag_name']
+    require(re.fullmatch(r'v?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}',tag))
+    ver=tag.lstrip('v')
+    if tuple(map(int,ver.split('.')))<=CURRENT:return None
+    name=f'PpalliPpalli-{ver}-macOS.zip' if mac else f'PpalliPpalli-Setup-{ver}-x64.exe'
+    assets=[a for a in rel['assets'] if a['name']==name]
+    require(len(assets)==1)
+    a=assets[0]
+    require(type(a['id']) is int and a['id']>0 and 0<a['size']<=300*1024**2)
+    require(re.fullmatch('sha256:[0-9a-f]{64}',a['digest']))
+    return a
+
+def verify(path,a):
+    require(path.stat().st_size==a['size'])
+    with path.open('rb') as f:
+        require('sha256:'+hashlib.file_digest(f,'sha256').hexdigest()==a['digest'])
+
+def download(a):
+    folder=Path.home()/'.ppalli080'/'updates'
+    folder.mkdir(parents=True,exist_ok=True)
+    dest=Path(tempfile.mkdtemp(dir=folder))/a['name']
+    try:
+        with dest.open('xb') as f:
+            subprocess.run([binary('gh'),'api','--hostname','github.com','-H','Accept: application/octet-stream',REPO+'assets/'+str(a['id'])],stdout=f,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL,check=True,timeout=180,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        verify(dest,a)
+        return dest
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+
+def run(w,btn):
+    mac=sys.platform=='darwin'
+    def job(fn,done,text):
+        out=queue.Queue()
+        def worker():
+            try:out.put((True,fn()))
+            except Exception:out.put((False,None))
+        def poll():
+            if out.empty():w.after(200,poll);return
+            ok,val=out.get();btn.config(state='normal',text='버전 확인')
+            if not ok:return mb.showwarning('업데이트','조회 또는 검증 실패 · GitHub 로그인, 네트워크와 정식 릴리스 파일을 확인하세요. 설치하지 않았습니다.',parent=w)
+            done(val)
+        btn.config(state='disabled',text=text)
+        threading.Thread(target=worker,daemon=True).start();poll()
+    def offer(a):
+        if not a:return mb.showinfo('버전 확인','현재 1.4.0 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
+        if not mb.askyesno('업데이트',a['name']+'\nGitHub hosungsss/PP에서 내려받아 SHA-256을 확인할까요?',parent=w):return
+        def launch(path):
+            action='Finder에서 압축 파일을 표시할까요? 압축을 풀고 기존 앱 종료 후 Install.command를 실행하세요.' if mac else '설치 프로그램을 실행할까요? 설치를 진행하기 전에 트레이에서 기존 앱을 종료하세요.'
+            if not mb.askyesno('파일 검증 완료',str(path)+'\n릴리스의 해시와 일치합니다. 게시자 서명은 별도로 확인하세요.\n'+action,parent=w):return
+            try:
+                verify(path,a)
+                if mac:subprocess.Popen(['/usr/bin/open','-R',str(path)])
+                else:os.startfile(str(path))
+            except Exception:mb.showerror('업데이트','파일이 변경되었거나 실행할 수 없습니다.',parent=w)
+        job(lambda:download(a),launch,'검증 중…')
+    job(lambda:select(gh_api(REPO+'latest',missing=True),mac),offer,'조회 중…')

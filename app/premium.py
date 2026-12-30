@@ -133,7 +133,10 @@ def preview(ch,path=None):
             a,b=im.size
             if a*b>24000000:raise ValueError()
             im.thumbnail((460,380))
-            photo=ImageTk.PhotoImage(ImageOps.exif_transpose(im).convert('RGBA'),master=ch.w)
+            import workbench
+            preview_image=ImageOps.exif_transpose(im).convert('RGBA')
+            photo=ImageTk.PhotoImage(preview_image,master=ch.w)
+            item=workbench.image_data(preview_image,f.name)
     except Exception:
         return mb.showerror('이미지 열기 실패','PNG, JPEG, WebP, GIF 한 장만 지원합니다. 최대 16 MiB · 2,400만 화소',parent=ch.w)
     w=popup(ch.w,'이미지 미리보기','510x550')
@@ -141,7 +144,8 @@ def preview(ch,path=None):
     label(w,f.name[:44]+f'   {a} × {b}',14,True).pack(pady=12)
     label(w,'',image=photo).pack(expand=True)
     label(w,'로컬 미리보기 · AI에 이미지가 전송되지 않습니다.',13).pack(pady=6)
-    button(w,'닫기',w.destroy,GOLD).pack(pady=8)
+    button(w,'축소본을 다음 질문에 보관',lambda:workbench.attach(ch,item,w),GOLD).pack(pady=3)
+    button(w,'닫기',w.destroy).pack(pady=2)
 
 def message(ch,widget,text):
     def selected():
