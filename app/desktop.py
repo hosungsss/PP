@@ -81,7 +81,7 @@ class App(Auto):
   self.sound=self.h.setdefault('sound',dict(enabled=True,level=65))
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.2.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.3.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -292,7 +292,7 @@ class App(Auto):
    self.apply_replies()
   self.job(load,accept)
  def apply_replies(self):
-  count=0
+  count=0;completed=0
   for d in self.rooms:
    changed=False
    for m in d['list']:
@@ -300,8 +300,11 @@ class App(Auto):
      x=self.v.d['used'].get(r['id'])
      if x and x['agent']==r['agent'] and not r.get('reply'):
       r.update(reply=x['reply'],source='GitHub 평문 · 작성자 미인증' if x.get('plain') else '등록 키 서명 확인',time=now(),unread=True);count+=1;changed=True
+   if changed and d.get('auto_review'):
+    import studio
+    completed+=int(studio.prepare(d))
    if changed and id(d) in self.windows:self.windows[id(d)].render()
-  if count:self.save();self.repaint();notify(self.sound);self.status.set('새 회신 '+str(count)+'건')
+  if count:self.save();self.repaint();notify(self.sound);self.status.set('새 회신 '+str(count)+'건'+(' · 그룹 검토 준비 완료' if completed else ''))
  def send(self,m,r,ch):
   from secure import envelope,digest
   if self.busy:return mb.showinfo('작업 중','잠시 뒤 다시 시도하세요.',parent=ch.w)
@@ -572,6 +575,8 @@ class Chat:
   label(head,'',image=app.images.get(d.get('direct'),app.images['rabbit'])).pack(side='left',padx=(12,8),pady=11)
   glyph(head,'⋯','more',self.menu).pack(side='right',padx=5)
   glyph(head,'회신 확인','sync',app.scan).pack(side='right')
+  import studio
+  button(head,'작업실',lambda:studio.show(self),GOLD).pack(side='right',padx=4)
   self.title=label(head,d['name'],16,True,anchor='w');self.title.pack(fill='x',pady=(11,0))
   self.sub=label(head,' · '.join(self.names),12,anchor='w');self.sub.pack(fill='x')
   bottom=frame(w);bottom.pack(side='bottom',fill='x',padx=12,pady=10)
@@ -723,9 +728,9 @@ class Chat:
   self.settle()
 def run_app(v):
  root=tk.Tk();app=App(root,v)
- if '--settings' not in sys.argv and not app.h.get('setup120'):
+ if '--settings' not in sys.argv and not app.h.get('setup130'):
   def first():
-   components.show(app);app.h['setup120']=True;app.save()
+   components.show(app);app.h['setup130']=True;app.save()
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()

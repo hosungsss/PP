@@ -2,7 +2,7 @@
   <img src="./app/rabbit.png" width="48" height="48" alt="빨리빨리 토끼 아이콘">
   <h1>빨리빨리 · PpalliPpalli</h1>
   <p>친구 목록에서 AI를 더블클릭하면 별도 대화창이 열리는 데스크톱 메신저</p>
-  <strong>v1.2.0 · Reliability & Auto Connect · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+
+  <strong>v1.3.0 · 연구 작업실 · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+
 </div>
 
 [처음 사용하기](#start) · [상세 구조도](#architecture) · [송수신 원리](#encrypted) · [문제 해결](#diagnosis) · [소스 실행](#source)
@@ -28,6 +28,38 @@
 | 피클 · 뮤즈 | 외부 서비스에서 로그인하고 GitHub 교환 설정 | 외부 앱의 예약 실행 및 쓰기 권한은 개별 확인 |
 
 피클과 뮤즈의 무인 회신은 상대 서비스가 질문을 읽고 답을 쓰도록 설정된 경우에만 작동합니다. GitHub 연결만으로 예약 작업이 만들어지지는 않습니다.
+
+## v1.3 연구 작업실
+
+채팅방 상단 **작업실**에서 문서를 읽고, 여러 답변을 검토하고, 다음 질문에 사용할 근거를 정리할 수 있습니다. 작업실에서 만든 초안은 채팅 입력창에만 들어갑니다. 질문을 보내기 전에 수신자와 원문 인용 범위를 확인하세요.
+
+### 첫 사용 예시
+
+1. **문서 열기**에서 텍스트가 있는 논문 PDF를 엽니다. 제목을 입력하고 **노트 저장**을 누릅니다. 저장은 매번 새 사본을 만듭니다.
+2. 다른 논문도 같은 방법으로 저장합니다. 왼쪽 검색창에 관심 주제를 입력하고 **검색 근거 묶기**를 누릅니다.
+3. 단어 빈도와 제목 일치를 이용해 검색한 상위 3개 노트에서 문맥을 발췌합니다. 제목과 저장 시각을 확인하고 원문으로 돌아가 누락된 조건이 없는지 확인하세요. 출처 번호는 저장한 노트 기준입니다.
+4. 필요한 문장을 선택하고 **채팅에 초안 넣기**를 누릅니다. 선택이 없으면 본문 전체가 대상입니다. 질문 한도는 10,000자입니다.
+5. 답변이 들어오면 **교차 검토** 또는 **종합 초안**으로 후속 질문을 만듭니다. 마지막으로 답이 있는 질문의 회신을 묶으며 긴 답변은 발췌합니다. 같은 방에서 전송하면 다른 참여자의 답변도 공유될 수 있습니다.
+6. 그룹에서 **그룹 회신 완료 감지**를 켜면 모든 상대의 회신이 모인 질문을 표시합니다. **완료된 그룹 검토**에서 해당 질문을 엽니다. 검토 창은 모델을 자동 호출하지 않습니다.
+
+### 형식과 데이터 관리
+
+| 항목 | 지원 범위 |
+|---|---|
+| 텍스트 추출 | PDF, DOCX, PPTX, HWPX, UTF-8 TXT·MD·CSV. 문서당 16 MiB, 최대 12만 자, PDF는 앞 100쪽 |
+| 미지원 요소 | 스캔 이미지 OCR, 표와 수식의 원본 레이아웃, 파일 자체의 원격 전송 |
+| 화면 | 작업실 야간 보기, 글자 크기 조절, 제목·강조·인용·코드 블록 표시. 편집 후 서식 갱신 |
+| 저장 | 기기의 암호화된 대화 보관함에 노트 저장. 전체 노트 JSON 기준 약 1.5 MB 제한 |
+| 노트 이전 | 노트 백업 · 복구에서 암호화 사본 저장. 별도 표시되는 복구 키를 파일과 분리해 보관. 다른 기기에서 복원 시 동일 노트는 제외하고 병합 |
+| 내보내기 | 스마트폰 브라우저에서 열 수 있는 오프라인 HTML과 Markdown. 파일은 평문이며 계정이나 대화가 동기화되지는 않습니다. |
+
+창을 닫기 전에 필요한 노트를 저장하세요. 노트 백업에는 채팅과 계정 정보, 기기 개인키가 포함되지 않습니다. 문서 파서는 별도 프로세스에서 실행되며 보안 샌드박스는 제공하지 않습니다. 신뢰하는 파일만 여세요.
+
+### 검증
+
+[작업실](app/studio.py) · [문서 추출](app/docread.py) · [시험](tests/studio_test.py) · [예제 생성](tests/studio_samples.py)
+
+예제 생성은 빈 테스트 폴더에서 PyMuPDF, python-docx, python-pptx를 사용합니다. 시험은 문서 세 개를 app의 부모 폴더에 둔 상태로 app에서 실행합니다. 실제 서비스나 개인 프로필을 사용하지 않습니다. Windows·Mac 실기기 검증 전의 개발본입니다.
 
 ## v1.2 연결 진단실
 
@@ -265,7 +297,7 @@ flowchart TD
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install cryptography PyNaCl filelock keyring mcp pywin32
+.\.venv\Scripts\python.exe -m pip install pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp pywin32
 .\.venv\Scripts\python.exe -B -E -s -X utf8 app\desktop.py
 ```
 
@@ -277,7 +309,7 @@ Apple Silicon과 Intel용입니다. Homebrew와 Python 3.12 환경을 준비하�
 brew install python@3.12 python-tk@3.12
 cd app
 python3.12 -m venv .venv
-.venv/bin/python -m pip install cryptography PyNaCl filelock keyring mcp
+.venv/bin/python -m pip install pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp
 ./Start.command
 ```
 
