@@ -1,6 +1,7 @@
 """Interactive account CLIs only. No direct provider API or prompt in argv."""
-import os,sys,json,shutil,subprocess,tempfile,hashlib
+import os,json,shutil,tempfile,hashlib
 from pathlib import Path
+import procs as subprocess  # 취소·시간 초과 시 CLI가 띄운 하위 프로세스까지 종료한다
 from secure import screen,require,review_reply
 from exchange import LinkError
 import gemini_agent

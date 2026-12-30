@@ -72,7 +72,8 @@ def notify(sound):
    import winsound
    for f in (760,1150,980):winsound.Beep(f,70)
  threading.Thread(target=speak,daemon=True).start()
-from automatic import Auto, LOCAL, diagnose, fingerprint, KeyedLocks
+from automatic import Auto, LOCAL, diagnose, fingerprint, KeyedLocks, JOB_LIMIT
+import procs,quarantine
 class App(Auto):
  def __init__(self,root,v):
   self.installing=False;self.root=root;self.v=v;self.windows={};self.dialog=None;self.locks=KeyedLocks();self.done=queue.Queue();self.worker=GeminiWorker(v)
@@ -129,6 +130,8 @@ class App(Auto):
   self.last=time.monotonic()
   for evt in ('<KeyPress>','<ButtonPress>','<MouseWheel>'):root.bind_all(evt,lambda e:setattr(self,'last',time.monotonic()),add='+')
   self.init_auto();self.refresh();self.apply_replies();root.after(150,self.tick)
+  found=getattr(v,'recovery',None)
+  if found:self.status.set('저장소 손상을 복구했습니다 · '+('6시간 이내의 마지막 사본에서 열었습니다' if found.get('source')=='snapshot' else '복원 '+str(found.get('restored',0))+' · 읽지 못함 '+str(found.get('lost',0)))+' · 원본은 보관 중')
  @property
  def busy(self):return self.locks.busy()
  def save(self):
@@ -255,15 +258,17 @@ class App(Auto):
    for r in m['targets']:r.pop('unread',None)
   self.refresh();self.save()
  def job(self,fn,ok,key=None):
-  key=key or 'general'
-  if not self.locks.acquire(key):
+  key=key or 'general';token=procs.Token(JOB_LIMIT)
+  if not self.locks.acquire(key,token):
    if not getattr(self,'silent',False):mb.showinfo('연결','진행 중인 작업이 끝난 뒤 다시 시도하세요.')
    return False
   self.status.set('교환 경로 확인 중…')
   def run():
-   try:self.done.put((key,ok,fn(),None))
+   try:
+    with procs.scope(token):self.done.put((key,ok,fn(),None))
    except BaseException as e:self.done.put((key,ok,None,e))
-  threading.Thread(target=run,daemon=True).start()
+  try:threading.Thread(target=run,daemon=True).start()
+  except RuntimeError:self.locks.release(key);return False
   return True
  def tick(self):
   self.root.after(300,self.tick)
@@ -283,8 +288,13 @@ class App(Auto):
     else:mb.showinfo('Gemini','실행 결과  '+state+'\n로그인과 승인 상태를 확인하세요.')
  def quit(self):
   if self.installing:return mb.showinfo("설치 및 진단","진단 완료 후 종료하세요.")
-  if self.busy or self.worker.child:return mb.showinfo('작업 중','연결 작업이 끝나면 종료해 주세요.')
-  if any(not ch.allow_close() for ch in list(self.windows.values())):return
+  if self.busy or self.worker.child:
+   if not getattr(self,'closing',False):
+    if not mb.askyesno('작업 중','진행 중인 연결 작업을 중단하고 종료할까요?\n전송 여부가 불확실한 요청은 다음 실행에서 같은 ID로 다시 확인합니다.'):return
+    self.closing=True
+   self.locks.cancel();self.worker.stop()
+   return self.root.after(400,self.quit)
+  if any(not ch.allow_close() for ch in list(self.windows.values())):self.closing=False;return
   if self.busy or self.worker.child:return
   for ch in self.windows.values():premium.remember(ch)
   self.save()
@@ -306,7 +316,8 @@ class App(Auto):
   data={k:d[k] for k in ('name','peers','box','route')}
   data.update(sent={u:{k:x for k,x in d['sent'][u].items() if k!='packet'} for u in ids},
               used={},mail_checks={u:d.get('mail_checks',{}).get(u,0) for u in ids if d['sent'][u].get('plain')},
-              scan_deferred=d.get('scan_deferred',{}))
+              scan_deferred=d.get('scan_deferred',{}),quarantine={} if not silent else d.get('quarantine',{}),
+              retired_keys=d.get('retired_keys',[]),peer_prev=d.get('peer_prev',{}))
   public=self.v.public()
   snap=SimpleNamespace(d=copy.deepcopy(data),public=lambda:public,event=lambda *args:None)
   def load():
@@ -320,6 +331,8 @@ class App(Auto):
    if snap.d.get('mail_errors'):self.status.set('일부 회신 조회 실패 · 자동 재확인 대기')
    if snap.d.get('invalid_mail'):self.status.set('회신 보류 · 질문 변경 또는 답변 형식을 확인하세요.')
    d["scan_deferred"]=snap.d.get("scan_deferred",{})
+   d['quarantine']=snap.d.get('quarantine',{})
+   if d['quarantine']:self.status.set('검증하지 못한 회신 '+quarantine.summary(d)+' · 간격을 두고 다시 확인')
    for x in items:
     x['received']=timestamp()
     d['used'][x['id']]=x
@@ -574,6 +587,8 @@ class App(Auto):
    tk.Checkbutton(f,text='Windows 새 답변 알림 · 본문 숨김',variable=alerts,command=lambda:(self.sound.update(desktop=alerts.get()),self.save())).pack()
   text(f,'Windows 기기 내 한국어 음성으로 재생합니다. 음성이 없으면 효과음이 재생됩니다. 완전 종료는 자동 전달 탭에서 선택하세요.')
   button(f,'암호화 백업 저장',self.backup,'#eee').pack(pady=8)
+  button(f,'교환 키 교체',lambda:self.rotate(w),'#eee').pack(pady=2)
+  button(f,'기기 키 교체',lambda:self.rotate_device(w),'#eee').pack(pady=2)
   button(f,'최근 감사 기록',lambda:mb.showinfo('감사 기록','\n'.join(datetime.fromtimestamp(t).strftime('%m/%d %H:%M')+'  '+k for t,k,u in self.v.d['audit'][-15:]),parent=w)).pack()
  def backup(self):
   p=filedialog.asksaveasfilename(parent=self.dialog,defaultextension='.vault',initialfile='빨리빨리.vault')
@@ -584,13 +599,28 @@ class App(Auto):
    self.save()
    atomic(target,self.v.backup_bytes() if hasattr(self.v,'backup_bytes') else self.v.path.read_bytes())
    self.note.set('복원에는 원래 Windows 기기 키가 필요합니다.')
+ def rotate(self,w):
+  if not self.v.d['peers']:return self.note.set('등록된 상대가 없습니다.')
+  if not mb.askyesno('교환 키 교체','Owner와 등록된 모든 AI의 교환 키를 새로 만들까요?\n이전 키로 오간 요청은 24시간 동안만 열립니다. 이후에는 저장소에 남은 이전 암호문을 이 앱으로 다시 열 수 없습니다.',parent=w):return
+  held={('peer',a) for a in self.v.d['peers']}|{('scan',),'general'}
+  if not self.locks.acquire_all(held):return self.note.set('진행 중인 연결 작업이 끝난 뒤 다시 시도하세요.')
+  try:names=connectors.rotate_all(self.v,self.v.path.parent)
+  except ValueError as e:return self.note.set('다른 컴퓨터에 키가 있는 상대가 있어 교체하지 않았습니다. 메뉴 실행에서 개별 교체하세요.' if str(e)=='REMOTE_PEER' else '키 파일을 확인하지 못해 중단했습니다.')
+  except Timeout:return self.note.set('다른 프로그램이 키 파일을 쓰고 있어 교체하지 않았습니다.')
+  finally:
+   for key in held:self.locks.release(key)
+  self.save();self.note.set('교환 키 교체 완료 · '+', '.join(names))
+ def rotate_device(self,w):
+  if not mb.askyesno('기기 키 교체','로컬 보관함을 새 기기 키로 다시 암호화할까요?\n이전 기기 키는 교체 전 백업을 열기 위해 운영체제 키 저장소에 남겨 둡니다.',parent=w):return
+  self.save();self.v.rotate_device();self.note.set('기기 키 교체 완료 · 새 암호화 백업을 저장하세요.')
  def pair(self,a,w):
   if not self.v.d['route']:return self.note.set('교환 폴더를 먼저 검증하고 저장하세요.')
   if not mb.askyesno('키 등록',a+' 전용 로컬 키를 등록할까요?',parent=w):return
   p=self.v.path.parent/(a+'.vault')
   with FileLock(str(p)+'.lock',timeout=0):
    agent=Vault(p,new=None if p.exists() else a);require(agent.d['name']==a)
-   connectors.pair(self.v,agent)
+   try:connectors.pair(self.v,agent)
+   finally:agent.close()
   for ch in self.windows.values():ch.render()
   self.refresh();self.note.set(a+' 키 등록 완료 · 실제 모델 연결은 회신으로 확인하세요.')
  def link(self,a,w):
@@ -808,7 +838,7 @@ class Chat:
   turns=int(self.app.h.get('context_turns',context.DEFAULT_TURNS))
   budget=int(self.app.h.get('context_budget',context.DEFAULT_BUDGET))
   agents=set(self.app.agents)|set(self.app.v.d['peers'])
-  ctx=context.build(self.d['list'],t,turns=turns,budget=budget,agents=agents)
+  ctx=context.build(self.d['list'],t,turns=turns,budget=budget,agents=agents,tokens=self.app.h.get('context_tokens'))
   msg=dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in self.names])
   if ctx:msg['context']=ctx
   if self.d.get('pending_image'):
@@ -954,6 +984,7 @@ def run_app(v):
 if __name__=='__main__':
  try:
   HOME.mkdir(exist_ok=True,mode=0o700);path=HOME/'Owner.vault'
-  with FileLock(str(path)+'.lock',timeout=0):run_app(storage.open_owner(path))
+  with FileLock(str(path)+'.lock',timeout=0):
+   v=storage.open_owner(path);connectors.heal(v,HOME);run_app(v)
  except Timeout:mb.showinfo('빨리빨리','이미 실행 중입니다. 기존 창에서 설정을 열어 주세요.')
  except Exception as e:mb.showerror('빨리빨리','기기 키 저장소와 설치 파일을 확인하세요. '+type(e).__name__)

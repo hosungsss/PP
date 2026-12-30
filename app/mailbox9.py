@@ -2,7 +2,7 @@
 import base64,datetime
 from secure import valid,require,screen,digest,timestamp,review_reply,warn_block
 from exchange import gh_api,LinkError
-import context
+import context,procs,quarantine
 SLUG={'피클':'pickle','뮤즈':'muse'}
 def folder(name):
  return 'RelayExchange04/agents/'+SLUG[name]+'/'
@@ -46,8 +46,8 @@ def post(e,rec,uid):
  result=gh_api(url,dict(message='Relay '+uid,content=base64.b64encode(rec['packet'].encode()).decode()))
  require(result['content']['path']==folder(rec['peer'])+uid+'.txt')
 def scan(e,d,ids):
- result=[];seen=d.setdefault('mail_checks',{})
- for uid in sorted(ids,key=lambda x:seen.get(x,0))[:8]:
+ result=[];seen=d.setdefault('mail_checks',{});now=timestamp()
+ for uid in sorted((u for u in ids if quarantine.due(d,u,now)),key=lambda x:seen.get(x,0))[:8]:
   rec=d['sent'][uid];seen[uid]=seen.get(uid,0)+1
   try:
    body=read(endpoint(e,rec,uid))
@@ -60,6 +60,10 @@ def scan(e,d,ids):
    warn=warn_block(screened.flags)
    if warn:item['warn']=warn
    result.append(item)
+   quarantine.clear(d,uid)
+  except procs.Cancelled:break  # 이미 확인한 회신은 돌려준다
   except LinkError:d.setdefault('mail_errors',[]).append(uid)
-  except Exception:d.setdefault('invalid_mail',[]).append(uid)
+  except Exception as err:
+   d.setdefault('invalid_mail',[]).append(uid)
+   quarantine.hold(d,uid,quarantine.reason(err),now)
  return result

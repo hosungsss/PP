@@ -27,7 +27,7 @@ def extract(path):
                 raw=z.read(n)
                 if b'<!' in raw or b'\x00' in raw:raise ValueError()
                 if ext!='.docx':yield '## '+Path(n).stem
-                for p in XML.fromstring(raw).iter():
+                for p in XML.fromstring(raw).iter():  # nosec B314 - 위에서 DTD·엔터티 선언을 거부한다
                     if p.tag.split('}')[-1]=='p':
                         yield ''.join(x.text or '' for x in p.iter() if x.tag.split('}')[-1]=='t')
 

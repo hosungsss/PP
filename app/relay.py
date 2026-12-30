@@ -1,7 +1,8 @@
 import subprocess, sys, json, time
 from pathlib import Path
 from secure import require, screen, envelope, unpack, dump, digest, timestamp, valid, name_ok, warn_block
-import context
+from exchange import LinkError
+import context,procs,quarantine
 
 def dispatch(v,e,path,x):
     d=v.d
@@ -49,7 +50,10 @@ def dispatch(v,e,path,x):
         deferred=d.setdefault('scan_deferred',{})
         for key in list(deferred):
             if key not in pending:del deferred[key]
-        for uid in sorted(found,key=lambda u:(deferred.get(u,0),u))[:20]:
+        now=timestamp()
+        quarantine.keep(d,d['sent'].keys()-d['used'].keys())
+        ready=[u for u in found if quarantine.due(d,u,now)]
+        for uid in sorted(ready,key=lambda u:(deferred.get(u,0),u))[:20]:
             s=d['sent'][uid]
             try:
                 require(timestamp()-s['at']<86400)
@@ -58,8 +62,14 @@ def dispatch(v,e,path,x):
                 warn=warn_block(getattr(msg,'flags',None))
                 if warn:rec['warn']=warn
                 d['used'][uid]=rec
+                quarantine.clear(d,uid)
                 v.event('verified_reply',uid)
-            except Exception:
+            except procs.Cancelled:break  # 이미 검증한 회신은 돌려준다
+            except LinkError:
+                deferred[uid]=deferred.get(uid,0)+1
+                v.event('reply_unreachable',uid)
+            except Exception as err:
+                quarantine.hold(d,uid,quarantine.reason(err),now)
                 deferred[uid]=deferred.get(uid,0)+1
                 v.event('reply_denied',uid)
     return [d['used'][u] for u in ids if u in d['used'] and d['used'][u]]

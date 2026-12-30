@@ -1,6 +1,7 @@
 """One request per local Gemini CLI worker. No keys, prompts or answers in process arguments."""
 from pathlib import Path
-import json, os, shutil, subprocess, sys, tempfile
+import json, os, shutil, sys, tempfile
+import procs as subprocess  # 취소·시간 초과 시 CLI가 띄운 하위 프로세스까지 종료한다
 from secure import require,screen,valid,digest,unpack, timestamp,review_reply
 from approval import process
 
@@ -43,7 +44,7 @@ def setup(mode):
     require(mode=='--login')
     print('Google 계정으로 로그인한 뒤 /quit 로 종료하세요. 이 창에서 질문을 입력할 필요는 없습니다.',flush=True)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(cmd,cwd=tmp,env=env,check=True)
+        subprocess.run(cmd,cwd=tmp,env=env,check=True,start_new_session=False)  # 대화형 로그인은 현재 터미널을 쓴다
 
 def ask(text):
     screen(text)

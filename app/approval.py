@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys,json
 from filelock import FileLock
-from secure import require,valid,digest,envelope,unpack,Vault,review_reply
+from secure import require,valid,digest,envelope,unpack,Vault,review_reply,handled
 from connectors import CLIENTS
 from exchange import Exchange
 
@@ -32,6 +32,7 @@ def process(v,e,op,uid,reply,confirm):
     unpack(v,x,uid,'Owner')
     out=envelope(v,'Owner',uid,reply,binding)
     v.d['used'][uid]=True
+    handled(v,x)
     del granted[uid]
     v.event('client_reply_reserved',uid)
     e.write('outbox',out)
@@ -70,6 +71,7 @@ def gui(name,op,uid,reply):
                 dlg.wait_window()
                 return bool(approved)
             try:
+                # 짧게 뜨는 승인 창이므로 끝나면 키와 복호화된 상태를 바로 정리한다
                 if op=='direct':
                     from gemini_agent import execute
                     return execute(v,Exchange(v.d['route']),uid,confirm)
@@ -77,6 +79,7 @@ def gui(name,op,uid,reply):
             except Exception:
                 v.event('client_denied',uid)
                 raise
+            finally:v.close()
     finally:win.destroy()
 
 if __name__=='__main__':

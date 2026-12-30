@@ -3,9 +3,10 @@ if sys.platform=="darwin":
     # Finder-launched MCP clients may lack Homebrew in PATH.
     paths=list(filter(None,os.environ.get("PATH","").split(os.pathsep)))
     os.environ["PATH"]=os.pathsep.join(dict.fromkeys(paths+["/usr/bin","/bin","/opt/homebrew/bin","/usr/local/bin"]))
-import datetime,json,re,subprocess,time
+import datetime,json,re,time
 from pathlib import Path
-from secure import require,dump,valid
+import procs as subprocess  # 작업 취소와 시간 초과가 gh·rclone까지 전파된다
+from secure import require,dump,valid,create
 
 from base64 import b64encode,b64decode
 DRIVE_CONFIG=Path.home()/'.ppalli080'/'drive-account.conf'
@@ -15,7 +16,7 @@ class LinkError(ValueError):pass
 # verify() 결과 캐시. 같은 저장소를 짧은 시간 안에 반복 조회할 때 gh api 서브프로세스를 다시 부르지 않는다.
 # 실패, 쓰기·읽기 오류, 저장소 식별자 변경 시 즉시 무효화한다.
 VERIFY_TTL=60
-_VERIFY={}
+_VERIFY: dict[tuple, float]={}
 SHARD_DAY=re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
 def _monotonic():
@@ -296,7 +297,7 @@ class Exchange:
                     folder=self.safe(side)/day
                     folder.mkdir(exist_ok=True)
                     require(folder.resolve()==folder and not folder.is_symlink())
-                    with (folder/name).open('xb') as f:f.write(raw)
+                    create(folder/name,raw)
                     self._shards[side].add(day)
                     return
                 self.rc('rcat',self.base+'/'+side+'/'+day+'/'+name,'--immutable',data=raw)
@@ -307,8 +308,7 @@ class Exchange:
                 require(response['content']['path']=='RelayExchange04/'+side+'/'+name)
                 return
             if self.git:
-                with (self.safe(side)/name).open('xb') as f:
-                    f.write(raw)
+                create(self.safe(side)/name,raw)
             else:
                 require(x['id'] not in self.names(side))
                 self.rc('rcat',self.base+'/'+side+'/'+name,'--immutable',data=raw)
@@ -335,7 +335,12 @@ class Exchange:
         if self.git:
             for p in [self.safe(side)/name]+[self.safe(side)/day/name for day in days]:
                 if not p.exists():continue
-                require(p.resolve()==p and p.is_file() and p.stat().st_nlink==1)
+                require(p.resolve()==p and p.is_file())
+                for _ in range(5):
+                    # 쓰는 쪽이 임시 이름을 지우기 직전에는 링크가 잠깐 두 개로 보인다
+                    if p.stat().st_nlink==1:break
+                    time.sleep(.02)
+                require(p.stat().st_nlink==1)
                 with p.open('rb') as f:
                     raw=f.read(400001)
                 require(len(raw)<=400000)

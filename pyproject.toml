@@ -29,3 +29,14 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 pythonpath = ["app"]
 addopts = "-ra"
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+mypy_path = "app"
+# tkinter 화면 코드는 동적 속성에 의존하므로 제외하고, 보안·저장·전송 계층만 검사한다.
+files = [
+    "app/approval.py", "app/automatic.py", "app/bridge.py", "app/connectors.py", "app/context.py", "app/exchange.py",
+    "app/gemini_agent.py", "app/keys.py", "app/mailbox9.py", "app/procs.py", "app/quarantine.py", "app/relay.py",
+    "app/screening.py", "app/secure.py", "app/sessions.py", "app/storage.py",
+]

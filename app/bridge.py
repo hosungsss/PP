@@ -1,6 +1,6 @@
 import json
 from http.client import HTTPConnection
-from secure import require, unpack, envelope, dump
+from secure import require, unpack, envelope, dump, digest, handled, own_boxes, timestamp
 from exchange import Exchange
 
 def ollama(model,text):
@@ -20,13 +20,13 @@ def run(v,model=None):
     require(name!='Owner' and 'Owner' in v.d['peers'])
     require(not model or name=='Ollama')
     e=Exchange(v.d['route'])
-    from secure import digest
     for uid in sorted(e.names('inbox')-e.names('outbox')-set(v.d['used'])):
         try:
             x=e.read('inbox',uid)
-            if x['packet']['h']['dst']!=digest(v.public()):continue
+            if x['packet']['h']['dst'] not in own_boxes(v,timestamp()):continue
             task=unpack(v,x,uid,'Owner')
             v.d['used'][uid]=True
+            handled(v,x)
             v.event('request_reserved',uid)
             if name=='Echo':
                 answer='[Echo 테스트] '+task
