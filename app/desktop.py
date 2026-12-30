@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.4.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.4.1');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -524,7 +524,7 @@ class App(Auto):
      self.pair(a,w);display()
     button(panel,'1   '+a+' 키 등록',register,GOLD).pack(fill='x',padx=20,pady=4)
     def select():
-     path=filedialog.askopenfilename(parent=w,filetypes=[('빨리빨리 JSON 연결 프로그램','*.exe')])
+     path=filedialog.askopenfilename(parent=w,filetypes=[('빨리빨리 JSON 연결 프로그램','*.exe' if os.name=='nt' else '*')])
      if not path:return
      fp=fingerprint(path)
      if not mb.askyesno('연결 프로그램 확인',path+'\nSHA256 '+fp+'\n신뢰하는 프로그램만 선택하세요. 사용자의 권한으로 실행되고 질문 원문을 받습니다. 자동 전달을 다시 켜야 합니다.',parent=w):return
@@ -558,7 +558,7 @@ class App(Auto):
     button(panel,'2   MCP 설정 적용',lambda:self.link(a,w),'#eff1f4').pack(fill='x',padx=20,pady=4)
     if a=='Gemini':
      text(panel,'Node.js 22 또는 24 설치 후 Google 로그인 → /quit → 자동 응답 켜기')
-     button(panel,'Gemini CLI 설치 · Google 로그인',lambda:login_center.start('Gemini') if sys.platform=='darwin' else os.startfile(str(BASE/'GeminiSetup.cmd')),'#eff1f4').pack(fill='x',padx=20)
+     button(panel,'Gemini CLI 설치 · Google 로그인',lambda:login_center.start('Gemini') if os.name!='nt' else os.startfile(str(BASE/'GeminiSetup.cmd')),'#eff1f4').pack(fill='x',padx=20)
    else:
     text(panel,'수동 전달',True)
     text(panel,'① '+a+' 앱에서 사용할 계정에 로그인하세요.\n\n② 빨리빨리에서 친구를 더블클릭하고 질문을 작성해 요청을 누르세요.\n\n③ 질문 복사를 승인한 후 '+a+' 대화창에 붙여넣고 전송하세요.\n\n④ 답변을 복사해 빨리빨리의 회신 입력에 붙여넣으세요. 수동 회신은 미인증으로 표시됩니다.\n\n앱 계정이나 API 키를 저장하지 않습니다.')
@@ -945,9 +945,9 @@ class Chat:
 def run_app(v):
  premium.dpi()
  root=tk.Tk();app=App(root,v)
- if '--settings' not in sys.argv and not app.h.get('setup140'):
+ if '--settings' not in sys.argv and not app.h.get('setup141'):
   def first():
-   components.show(app);app.h['setup140']=True;app.save()
+   components.show(app);app.h['setup141']=True;app.save()
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()

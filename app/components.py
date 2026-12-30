@@ -5,12 +5,14 @@ from tkinter import ttk,messagebox as mb
 import tkinter as tk
 import sessions,gemini_agent,login_center
 BASE=Path(__file__).resolve().parent
+LINUX=sys.platform.startswith('linux')
 MAC=sys.platform=='darwin'
 WIN={'Node.js':'OpenJS.NodeJS.LTS','Codex CLI':'OpenAI.Codex','Claude Code':'Anthropic.ClaudeCode'}
 BREW={'Node.js':'node@24','Codex CLI':'codex','Claude Code':'claude-code','GitHub CLI':'gh','Google Drive':'rclone'}
-NAMES=['Node.js','Codex CLI','Claude Code','Gemini CLI']+(['GitHub CLI','Google Drive'] if MAC else [])
+NAMES=['Node.js','Codex CLI','Claude Code','Gemini CLI']+(['GitHub CLI','Google Drive'] if MAC or LINUX else [])
 def paths():
- if MAC:extra=['/opt/homebrew/opt/node@24/bin','/usr/local/opt/node@24/bin','/opt/homebrew/bin','/usr/local/bin',str(Path.home()/'.local/bin')]
+ if LINUX:extra=[str(Path.home()/'.local/bin')]
+ elif MAC:extra=['/opt/homebrew/opt/node@24/bin','/usr/local/opt/node@24/bin','/opt/homebrew/bin','/usr/local/bin',str(Path.home()/'.local/bin')]
  else:
   extra=[str(Path(os.environ.get('ProgramFiles',r'C:\Program Files'))/'nodejs'),str(Path.home()/'.local/bin')]
   if 'LOCALAPPDATA' in os.environ:extra.append(str(Path(os.environ['LOCALAPPDATA'])/'Microsoft/WinGet/Links'))
@@ -42,7 +44,7 @@ def install(n):
    tmp=Path(t)
    for f in ['package.json','package-lock.json']:shutil.copy2(root/f,tmp/f)
    args=['ci','--ignore-scripts','--no-audit','--no-fund','--prefer-online']
-   if MAC:cmd=[shutil.which('npm')]
+   if MAC or LINUX:cmd=[shutil.which('npm')]
    else:
     npm=Path(shutil.which('node')).parent/'node_modules/npm/bin/npm-cli.js'
     if not npm.is_file():raise RuntimeError('Node.js 기본 npm 필요')
@@ -57,6 +59,7 @@ def install(n):
     if mod.exists():mod.rename(tmp/'broken')
     if old.exists():old.rename(mod)
     raise
+ elif LINUX:raise RuntimeError('Linux에서는 해당 도구를 별도 설치한 뒤 다시 진단하세요.')
  elif MAC:
   if not shutil.which('brew'):raise RuntimeError('Homebrew 필요')
   call(['brew','install']+(['--cask'] if n in ('Codex CLI','Claude Code') else [])+[BREW[n]],900)
@@ -97,8 +100,11 @@ def show(app):
  def run(names):
   if app.installing:return
   if names:
+   if LINUX:
+    if any(n!='Gemini CLI' for n in names) or not probe('Node.js')[0]:
+     return mb.showinfo('Linux 설치','Node.js 22 이상과 npm, gh, rclone, Codex CLI, Claude Code 중 필요한 도구를 먼저 설치하세요. 다시 진단한 후 Gemini CLI만 선택해 설치할 수 있습니다.',parent=w)
    if 'Gemini CLI' in names and checks['Node.js']['state']!='disabled' and 'Node.js' not in names:names.insert(0,'Node.js')
-   if not mb.askyesno('선택 항목 설치',', '.join(names)+'\n'+('Homebrew' if MAC else 'WinGet')+' 및 npm으로 내려받습니다. 설치 시 패키지 및 저장소 약관에 동의하며 시스템 도구가 추가 또는 업데이트될 수 있습니다. 계속할까요?',parent=w):return
+   if not mb.askyesno('선택 항목 설치',', '.join(names)+'\n'+('npm' if LINUX else 'Homebrew 및 npm' if MAC else 'WinGet 및 npm')+'으로 내려받습니다. 설치 시 패키지 및 저장소 약관에 동의하며 시스템 도구가 추가 또는 업데이트될 수 있습니다. 계속할까요?',parent=w):return
   app.installing=True
   for b in controls:b.config(state='disabled')
   for b in checks.values():b.config(state='disabled')

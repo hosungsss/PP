@@ -43,7 +43,10 @@ def recover(key,text,aad):
 
 def device(h,create=False):
     require(h.get('v')==4 and valid(h.get('account')))
-    if sys.platform=='darwin':
+    if sys.platform.startswith('linux'):
+        require(h.get('mode')=='linux')
+        from keyring.backends.SecretService import Keyring as Backend
+    elif sys.platform=='darwin':
         require(h.get('mode')=='macos')
         from keyring.backends.macOS import Keyring as Backend
     else:
@@ -73,7 +76,7 @@ class Vault:
         require(not path.is_symlink())
         if new:
             require(not path.exists() and name_ok(new))
-            self.h=dict(mode='macos' if sys.platform=='darwin' else 'windows',account=new_id(),v=4)
+            self.h=dict(mode='linux' if sys.platform.startswith('linux') else 'macos' if sys.platform=='darwin' else 'windows',account=new_id(),v=4)
             self.key=device(self.h,True)
             self.d=dict(name=new,sign=enc(bytes(SigningKey.generate())),box=enc(bytes(PrivateKey.generate())),
                         peers={},used={},sent={},audit=[],history=None,route=None)

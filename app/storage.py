@@ -172,7 +172,7 @@ class Store:
     def create(cls, path, *, new='Owner', clock=None):
         path = Path(path)
         require(not path.exists())
-        header = dict(mode='macos' if sys.platform == 'darwin' else 'windows', account=new_id(), v=4)
+        header = dict(mode='linux' if sys.platform.startswith('linux') else 'macos' if sys.platform == 'darwin' else 'windows', account=new_id(), v=4)
         key = secure.device(header, True)
         conn = cls._connect(path)
         try:

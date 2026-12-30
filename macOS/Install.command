@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 src="$PWD"
-dest="$HOME/Applications/PpalliPpalli-1.4.0"
+dest="$HOME/Applications/PpalliPpalli-1.4.1"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 [[ "$(uname)" == Darwin && "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]] || { echo 'macOS 14 이상이 필요합니다.'; exit 1; }
 if [[ -x "$dest/Start.command" && -f "$dest/.complete" ]]; then exec "$dest/Start.command"; fi

@@ -33,7 +33,8 @@ root.report_callback_exception=fail
 root.update()
 print('PASS main window',flush=True)
 import components as c,time
-ready={'Codex CLI'};calls=[]
+c.LINUX=False  # exercise WinGet callbacks using the mocks below
+ready={'Codex CLI','GitHub CLI','Google Drive'};calls=[]
 def setup(n):
  calls.append(n)
  if n=='Claude Code' and calls.count(n)==1:raise RuntimeError('retry')
