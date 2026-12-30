@@ -8,6 +8,12 @@ class Tray:
     def action(self):
         try:return self.q.get_nowait()
         except queue.Empty:return None
+    def notice(self,count):
+        if not self.ready:return
+        try:
+            import win32gui as g
+            g.Shell_NotifyIcon(g.NIM_MODIFY,(self.hwnd,1,g.NIF_INFO,0,0,'',f'새 답변 {count}개가 도착했습니다.',5000,'빨리빨리',1))
+        except Exception:return
     def close(self):
         if self.ready:
             import win32gui as g
@@ -17,7 +23,7 @@ class Tray:
         msg=c.WM_USER+80
         def callback(h,m,w,l):
             if m==msg:
-                if l==c.WM_LBUTTONUP:self.q.put('show')
+                if l in (c.WM_LBUTTONUP,0x405):self.q.put('show')
                 if l==c.WM_RBUTTONUP:
                     menu=g.CreatePopupMenu()
                     try:
@@ -38,6 +44,6 @@ class Tray:
         atom=g.RegisterClass(wc)
         self.hwnd=g.CreateWindow(atom,'',0,0,0,0,0,0,0,wc.hInstance,None)
         icon=g.LoadImage(0,str(Path(__file__).with_name('Rabbit.ico')),c.IMAGE_ICON,16,16,c.LR_LOADFROMFILE)
-        g.Shell_NotifyIcon(g.NIM_ADD,(self.hwnd,1,g.NIF_ICON|g.NIF_MESSAGE|g.NIF_TIP,msg,icon,'빨리빨리 1.3.1 · 열기 / 우클릭 종료'))
+        g.Shell_NotifyIcon(g.NIM_ADD,(self.hwnd,1,g.NIF_ICON|g.NIF_MESSAGE|g.NIF_TIP,msg,icon,'빨리빨리 1.3.2 · 열기 / 우클릭 종료'))
         self.ready=True
         g.PumpMessages()
