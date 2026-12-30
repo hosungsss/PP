@@ -42,6 +42,7 @@ def device_store(monkeypatch):
         return keys[h['account']]
 
     monkeypatch.setattr(secure, 'device', fake_device)
+    monkeypatch.setattr(secure, 'forget_device', lambda h: keys.pop(h['account']))
     return keys
 
 

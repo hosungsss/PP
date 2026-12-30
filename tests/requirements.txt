@@ -1,0 +1,11 @@
+# 헤드리스 시험과 정적 검사용. 앱 실행에는 필요하지 않다.
+cryptography==50.0.0
+PyNaCl==1.6.2
+filelock==4.7.0
+keyring==25.7.0
+pytest==9.2.0
+hypothesis==6.179.0
+ruff==0.17.8
+mypy==2.5.0
+bandit==1.9.4
+pip-audit==2.10.1
