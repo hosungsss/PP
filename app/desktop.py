@@ -6,13 +6,13 @@ from ui import glyph,art,rounded,bubble as speech
 from tkinter import ttk, messagebox as mb, simpledialog as sd, filedialog
 from pathlib import Path
 from datetime import datetime,timezone
-import os,sys,subprocess,threading,queue,time,re,shutil
+import os,sys,subprocess,threading,queue,time,shutil
 from filelock import FileLock,Timeout
-from secure import Vault,require,new_id,name_ok,screen,dump,timestamp
+from secure import Vault,require,new_id,name_ok,screen,timestamp
 from exchange import Exchange,LinkError
 from links import address,parse_url,resolve,login
 from relay import dispatch,GeminiWorker
-import connectors,link_clients,gemini_agent,sessions
+import connectors,link_clients,gemini_agent,sessions,context,storage
 BASE=Path(__file__).resolve().parent
 HOME=Path.home()/'.ppalli080'
 FONT='Malgun Gothic' if os.name=='nt' else ('Apple SD Gothic Neo' if sys.platform=='darwin' else 'Noto Sans CJK KR')
@@ -72,10 +72,10 @@ def notify(sound):
    import winsound
    for f in (760,1150,980):winsound.Beep(f,70)
  threading.Thread(target=speak,daemon=True).start()
-from automatic import Auto, LOCAL, diagnose, fingerprint
+from automatic import Auto, LOCAL, diagnose, fingerprint, KeyedLocks
 class App(Auto):
  def __init__(self,root,v):
-  self.installing=False;self.root=root;self.v=v;self.windows={};self.dialog=None;self.busy=False;self.done=queue.Queue();self.worker=GeminiWorker(v)
+  self.installing=False;self.root=root;self.v=v;self.windows={};self.dialog=None;self.locks=KeyedLocks();self.done=queue.Queue();self.worker=GeminiWorker(v)
   self.h=v.d['history'] or dict(data=[room('첫 대화',AGENTS[:2])],agents=AGENTS.copy())
   self.rooms=self.h['data'];self.agents=self.h['agents']
   self.stars=self.h.setdefault('stars',[]);self.folds=self.h.setdefault('expanded',{'all':True})
@@ -129,6 +129,8 @@ class App(Auto):
   self.last=time.monotonic()
   for evt in ('<KeyPress>','<ButtonPress>','<MouseWheel>'):root.bind_all(evt,lambda e:setattr(self,'last',time.monotonic()),add='+')
   self.init_auto();self.refresh();self.apply_replies();root.after(150,self.tick)
+ @property
+ def busy(self):return self.locks.busy()
  def save(self):
   for ch in self.windows.values():
    ch.d['draft']=ch.input.get('1.0','end-1c')
@@ -252,17 +254,21 @@ class App(Auto):
   for m in d['list']:
    for r in m['targets']:r.pop('unread',None)
   self.refresh();self.save()
- def job(self,fn,ok):
-  if self.busy:return mb.showinfo('연결','진행 중인 작업이 끝난 뒤 다시 시도하세요.')
-  self.busy=True;self.status.set('교환 경로 확인 중…')
+ def job(self,fn,ok,key=None):
+  key=key or 'general'
+  if not self.locks.acquire(key):
+   if not getattr(self,'silent',False):mb.showinfo('연결','진행 중인 작업이 끝난 뒤 다시 시도하세요.')
+   return False
+  self.status.set('교환 경로 확인 중…')
   def run():
-   try:self.done.put((ok,fn(),None))
-   except BaseException as e:self.done.put((None,None,e))
+   try:self.done.put((key,ok,fn(),None))
+   except BaseException as e:self.done.put((key,ok,None,e))
   threading.Thread(target=run,daemon=True).start()
+  return True
  def tick(self):
   self.root.after(300,self.tick)
-  if not self.done.empty():
-   ok,result,error=self.done.get();self.busy=False
+  while not self.done.empty():
+   key,ok,result,error=self.done.get();self.locks.release(key)
    if getattr(self,'unlock_url',None):self.unlock_url();self.unlock_url=None
    if error:
     self.status.set(str(error) if isinstance(error,LinkError) else '연결 실패 · 경로, 로그인 및 권한 확인')
@@ -283,9 +289,10 @@ class App(Auto):
   for ch in self.windows.values():premium.remember(ch)
   self.save()
   if self.tray:self.tray.close()
+  if hasattr(self.v,'close'):self.v.close()
   self.root.destroy()
  def scan(self,silent=False):
-  if self.busy:return
+  if self.locks.busy(('scan',)):return
   self.silent=silent
   ids=[r['id'] for d in self.rooms for m in d['list'] for r in m['targets'] if not r.get('reply') and r['id'] in self.v.d['sent'] and r['id'] not in self.v.d['used'] and timestamp()-self.v.d['sent'][r['id']]['at']<86400]
   ids=[u for u in ids if not self.v.d['sent'][u]['state'].endswith('취소') and self.v.d['sent'][u].get('stage')!='post']
@@ -318,9 +325,9 @@ class App(Auto):
     d['used'][x['id']]=x
     self.h.setdefault('receipt',{})[x['agent']]=time.strftime('%m/%d %H:%M')
    self.apply_replies()
-  self.job(load,accept)
+  self.job(load,accept,key=('scan',))
  def apply_replies(self):
-  count=0;completed=0
+  count=0;completed=0;masked=0
   for d in self.rooms:
    changed=False
    for m in d['list']:
@@ -328,15 +335,15 @@ class App(Auto):
      x=self.v.d['used'].get(r['id'])
      if x and x['agent']==r['agent'] and not r.get('reply'):
       r.update(reply=x['reply'],source='GitHub 평문 · 작성자 미인증' if x.get('plain') else '등록 키 서명 확인',time=now(),unread=True);count+=1;changed=True
+      if x.get('warn'):
+       r['warn']=x['warn'];masked+=bool(x['warn'].get('high') or x['warn'].get('review'))
    if changed and d.get('auto_review'):
     import studio
     completed+=int(studio.prepare(d))
    if changed and id(d) in self.windows:self.windows[id(d)].render()
   if count and getattr(self.tray,'notice',None) and self.sound.get("desktop",True):self.tray.notice(count)
-  if count:self.save();self.refresh();notify(self.sound);self.status.set('새 회신 '+str(count)+'건'+(' · 그룹 검토 준비 완료' if completed else ''))
+  if count:self.save();self.refresh();notify(self.sound);self.status.set('새 회신 '+str(count)+'건'+(' · 민감정보 가림 '+str(masked)+'건' if masked else '')+(' · 그룹 검토 준비 완료' if completed else ''))
  def send(self,m,r,ch):
-  from secure import envelope,digest
-  if self.busy:return mb.showinfo('작업 중','잠시 뒤 다시 시도하세요.',parent=ch.w)
   d=self.v.d;uid=r['id'];name=r['agent'];spec=d['route']
   if not spec or name not in d['peers']:return self.config('AI 연결',name)
   if uid in d['sent'] or uid in d['used']:return
@@ -359,7 +366,7 @@ class App(Auto):
  def diagnostic(self):
   route=self.v.d['route']
   if not route:return self.note.set('먼저 교환 폴더를 저장하세요.')
-  if self.busy:return
+  if self.locks.busy('general'):return
   if not mb.askyesno('저장소 왕복 진단',address(route)+'\n암호화된 진단 질문과 회신 파일 2개를 남깁니다. GitHub는 커밋이 생성되며 자동 작업이 실행될 수 있습니다. AI는 호출하지 않습니다.',parent=self.dialog):return
   self.silent=False;self.note.set('진단 파일 기록 및 검증 중…')
   def passed(uid):
@@ -574,7 +581,9 @@ class App(Auto):
    target=Path(p)
    require(self.v.path.parent.resolve() not in target.resolve().parents and not target.is_symlink())
    from secure import atomic
-   self.save();atomic(target,self.v.path.read_bytes());self.note.set('복원에는 원래 Windows 기기 키가 필요합니다.')
+   self.save()
+   atomic(target,self.v.backup_bytes() if hasattr(self.v,'backup_bytes') else self.v.path.read_bytes())
+   self.note.set('복원에는 원래 Windows 기기 키가 필요합니다.')
  def pair(self,a,w):
   if not self.v.d['route']:return self.note.set('교환 폴더를 먼저 검증하고 저장하세요.')
   if not mb.askyesno('키 등록',a+' 전용 로컬 키를 등록할까요?',parent=w):return
@@ -796,10 +805,15 @@ class Chat:
   if not t:return 'break'
   if len(t)>10000 or not self.names:
    mb.showwarning('요청','받는 친구와 1~10,000자의 메시지가 필요합니다.',parent=self.w);return 'break'
-  self.d['list'].append(dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in self.names]))
-  msg=self.d['list'][-1]
+  turns=int(self.app.h.get('context_turns',context.DEFAULT_TURNS))
+  budget=int(self.app.h.get('context_budget',context.DEFAULT_BUDGET))
+  agents=set(self.app.agents)|set(self.app.v.d['peers'])
+  ctx=context.build(self.d['list'],t,turns=turns,budget=budget,agents=agents)
+  msg=dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in self.names])
+  if ctx:msg['context']=ctx
   if self.d.get('pending_image'):
    msg['image']=self.d.pop('pending_image');workbench.indicator(self)
+  self.d['list'].append(msg)
   for r in msg['targets']:
    if self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
     mailbox9.reserve(self.app.v,msg,r,grace=5)
@@ -883,6 +897,10 @@ class Chat:
      except (TypeError,ValueError):pass
     tag=label(p,a+'   ·   '+state,12,True,'#344f60')
     tag.pack(anchor='w',padx=15,pady=(7,2))
+    if r.get('warn'):
+     from secure import warnings_text
+     warn=r['warn']
+     label(p,'⚠  '+warnings_text(warn),11,True,'#b02136' if (warn.get('high') or warn.get('review')) else '#8a5a00').pack(anchor='w',padx=15)
     if rec and not r.get('reply') and (rec.get('stage') in ('post','adapter') or rec['state']=='기록 완료'):
      self.timers.append((tag,tag['text'],rec))
     line=frame(p)
@@ -936,6 +954,6 @@ def run_app(v):
 if __name__=='__main__':
  try:
   HOME.mkdir(exist_ok=True,mode=0o700);path=HOME/'Owner.vault'
-  with FileLock(str(path)+'.lock',timeout=0):run_app(Vault(path,new=None if path.exists() else 'Owner'))
+  with FileLock(str(path)+'.lock',timeout=0):run_app(storage.open_owner(path))
  except Timeout:mb.showinfo('빨리빨리','이미 실행 중입니다. 기존 창에서 설정을 열어 주세요.')
  except Exception as e:mb.showerror('빨리빨리','기기 키 저장소와 설치 파일을 확인하세요. '+type(e).__name__)

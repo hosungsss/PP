@@ -1,0 +1,31 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 220
+
+[tool.ruff.lint]
+# 문법 오류(E9)와 pyflakes(F: 미정의 이름·미사용 import 등)만 실오류로 본다.
+# 기존 코드는 압축형 한 줄 스타일을 쓰므로 스타일 규칙(E7/E5 등)은 켜지 않는다.
+select = ["E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# 모듈 로딩 자체를 확인하는 진단 스크립트
+"app/desktop_check.py" = ["F401"]
+# tkinter가 필요한 기존 GUI 수동 시험 스크립트(별-import 사용)
+"tests/flows.py" = ["F401", "F403", "F405", "F811"]
+"tests/edge2.py" = ["F401", "F403", "F405"]
+"tests/chat_test.py" = ["F401", "F403", "F405"]
+"tests/check_setup.py" = ["F401", "F403", "F405"]
+"tests/monitor_test.py" = ["F401", "F403", "F405"]
+"tests/premium_test.py" = ["F401", "F403", "F405"]
+"tests/stability_test.py" = ["F401", "F403", "F405"]
+"tests/studio_test.py" = ["F401", "F403", "F405"]
+"tests/intelligent_test.py" = ["F401", "F403", "F405"]
+# MCP stdio 수동 점검 스니펫(실행 시 base 변수를 앱에서 받는다)
+"tests/mcpcheck.py" = ["F401", "F821"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# 헤드리스 pytest는 test_*.py만 수집한다. 기존 *_test.py/tkinter 스크립트는 수동 GUI 시험용이다.
+python_files = ["test_*.py"]
+pythonpath = ["app"]
+addopts = "-ra"

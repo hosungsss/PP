@@ -1,7 +1,7 @@
-import subprocess, sys, json, os, secrets, time
+import subprocess, sys, json, time
 from pathlib import Path
-from secure import require, screen, envelope, unpack, dump, digest, timestamp, valid, name_ok
-from exchange import Exchange
+from secure import require, screen, envelope, unpack, dump, digest, timestamp, valid, name_ok, warn_block
+import context
 
 def dispatch(v,e,path,x):
     d=v.d
@@ -11,9 +11,13 @@ def dispatch(v,e,path,x):
     if path=='/audit':
         return d['audit'][-100:]
     if path=='/history':
-        require(len(dump(x))<=7500000)
-        require(isinstance(x['data'],list) and len(x['data'])>0)
-        d['history']=x
+        require(isinstance(x,dict) and isinstance(x.get('data'),list) and len(x['data'])>0)
+        if hasattr(v,'put_history'):
+            # SQLite WAL 저장소: 바뀐 방·메시지·대상 행만 증분 기록한다 (전체 재작성·7.5MB 상한 없음).
+            v.put_history(x)
+        else:
+            require(len(dump(x))<=7500000)
+            d['history']=x
         v.event('history_saved')
         return True
     if path=='/screen':
@@ -22,13 +26,13 @@ def dispatch(v,e,path,x):
         return True
     if path=='/backup':
         v.event('encrypted_backup')
-        return json.loads(v.path.read_bytes())
+        return v.backup_dict() if hasattr(v,'backup_dict') else json.loads(v.path.read_bytes())
     require(e and e.spec==d['route'])
     if path=='/send':
-        require(set(x)=={'id','task','agent'} and valid(x['id']) and name_ok(x['agent']))
+        require(set(x) in ({'id','task','agent'},{'id','task','agent','context'}) and valid(x['id']) and name_ok(x['agent']))
         uid=x['id']
         require(uid not in d['sent'] and uid not in d['used'],'REPLAY')
-        packet=envelope(v,x['agent'],uid,x['task'])
+        packet=envelope(v,x['agent'],uid,context.prompt(x['task'],x.get('context')))
         d['sent'][uid]=dict(peer=x['agent'],hash=digest(packet),at=timestamp(),state='확인 필요')
         v.event('dispatch_reserved',uid)
         e.write('inbox',packet)
@@ -40,7 +44,8 @@ def dispatch(v,e,path,x):
     require(isinstance(ids,list) and len(ids)<=5000 and all(valid(u) for u in ids))
     pending={u for u in ids if u in d['sent'] and u not in d['used']}
     if pending:
-        found=e.pending_replies(pending)
+        at={u:d['sent'][u]['at'] for u in pending if isinstance(d['sent'].get(u),dict) and isinstance(d['sent'][u].get('at'),int)}
+        found=e.pending_replies(pending,at)
         deferred=d.setdefault('scan_deferred',{})
         for key in list(deferred):
             if key not in pending:del deferred[key]
@@ -49,7 +54,10 @@ def dispatch(v,e,path,x):
             try:
                 require(timestamp()-s['at']<86400)
                 msg=unpack(v,e.read('outbox',uid),uid,s['peer'],s['hash'])
-                d['used'][uid]=dict(id=uid,agent=s['peer'],reply=msg,version=1)
+                rec=dict(id=uid,agent=s['peer'],reply=str(msg),version=1)
+                warn=warn_block(getattr(msg,'flags',None))
+                if warn:rec['warn']=warn
+                d['used'][uid]=rec
                 v.event('verified_reply',uid)
             except Exception:
                 deferred[uid]=deferred.get(uid,0)+1
@@ -102,4 +110,3 @@ class GeminiWorker:
         self.uid=uid
         self.v.event('gemini_job_start',uid)
         return {'result':'running'}
-

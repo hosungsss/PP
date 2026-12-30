@@ -2,7 +2,7 @@
 import sys,json,subprocess,threading
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP
-from secure import valid,require,dump,screen
+from secure import valid,require,dump
 from connectors import CLIENTS
 
 def build(name):
@@ -14,7 +14,7 @@ def build(name):
         if not valid(uid):return {'status':'invalid_id'}
         if not gate.acquire(blocking=False):return {'status':'busy'}
         try:
-            if op=='reply':screen(reply)
+            if op=='reply':require(isinstance(reply,str))
             raw=dump(dict(name=name,op=op,uid=uid,reply=reply))
             require(len(raw)<=500000)
             run=subprocess.run([sys.executable,'-X','utf8',str(Path(__file__).with_name('approval.py'))],

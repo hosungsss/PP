@@ -1,7 +1,6 @@
 """Convert a supported link into an exchange specification. Never fetch a pasted URL."""
-from pathlib import Path
 from urllib.parse import urlsplit
-import re,subprocess,os
+import re,subprocess
 from exchange import cmd, drive_spec, Exchange, remote_repo, LinkError, DRIVE_CONFIG, binary
 
 def parse_url(raw):

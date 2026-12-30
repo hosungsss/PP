@@ -285,7 +285,7 @@ with patch('links.cmd',side_effect=rc),patch('exchange.cmd',side_effect=rc),patc
   exe.write_text("""#!/usr/bin/env python3
 import json,sys
 x=json.load(sys.stdin)
-assert x['question']=='검증용 테스트'
+assert x['question'].rstrip().endswith('검증용 테스트')
 print(json.dumps(dict(agent=x['agent'],request_id=x['request_id'],answer=x['agent']+' QA 성공')))
 """)
   exe.chmod(0o700)

@@ -1,6 +1,6 @@
 """Login handoff. No browser cookie, auth token or password is read by the UI."""
 from pathlib import Path
-import time,os,json,sys,shutil,subprocess,threading,queue,tempfile,webbrowser
+import time,os,json,sys,shutil,subprocess,threading,queue,tempfile
 import tkinter as tk
 from tkinter import messagebox as mb
 import sessions,gemini_agent
@@ -54,7 +54,7 @@ def start(a):
  subprocess.Popen([str(p),*args],env=env(),cwd=Path.home(),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
  return NAMES[a]+' 창에서 구독 계정 인증을 마치세요.'
 def show(app):
- from desktop import frame,label,button,popup,GOLD,WHITE,GRAY
+ from desktop import frame,label,button,popup,GOLD,GRAY
  if app.dialog and app.dialog.winfo_exists():app.dialog.destroy()
  w=app.dialog=popup(app.root,'통합 로그인 센터','628x664')
  w.minsize(594,630)
@@ -67,7 +67,7 @@ def show(app):
  button(top,'설치 및 진단',lambda:components.show(app),GOLD).pack(side='right',padx=8)
  clock=label(top,'상태 확인 중',11,fg=GRAY);clock.pack(side='right')
  label(w,'계정은 각 서비스에서 인증합니다. 빨리빨리에 API 키를 입력하지 마세요.',13,fg=GRAY).pack(anchor='w',padx=23,pady=(0,12))
- result=queue.Queue();states={};rows={};running=set();due={};access=None
+ result=queue.Queue();states={};rows={};running=set();due={}
  def worker(a,route):
   try:
    if a=='repo':

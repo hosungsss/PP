@@ -1,6 +1,6 @@
 """Local research notebook and review drafts. No direct network access."""
 import html,math,re,sys,time,threading,queue,subprocess,tkinter as tk
-from tkinter import ttk,messagebox as mb,filedialog,simpledialog
+from tkinter import messagebox as mb,filedialog,simpledialog
 from tkinter.scrolledtext import ScrolledText
 from pathlib import Path
 from secure import screen,dump

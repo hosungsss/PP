@@ -1,6 +1,5 @@
 """Security boundary for 빨리빨리 0.5. Only local profiles hold private keys."""
-import base64, hashlib, json, os, re, secrets, sys, tempfile, time, uuid
-from pathlib import Path
+import base64, hashlib, json, os, re, secrets, sys, tempfile, time, unicodedata, uuid
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from nacl.public import PrivateKey, PublicKey, SealedBox
@@ -109,26 +108,125 @@ class Vault:
         self.d['peers'][p['name']]=p
         self.event('peer_added')
 
-# Heuristics only. No text or matched values are logged.
-PRIVATE=re.compile(r'(?i)-----BEGIN [^-\n]*PRIVATE KEY|(?:sk-|gh[pousr]_|github_pat_|AKIA|AIza|xox[baprs]-)[\w-]{8,}|(?:password|passwd|secret|api[_ -]?key|token|비밀번호|인증키)\s*["\x27]?\s*[:=]\s*\S|bearer\s+\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?<!\d)(?:\d{6}[- ]?[1-8]\d{6}|(?:\+82[- ]?10|01[016789])[- ]?\d{3,4}[- ]?\d{4}|(?:\d[ -]?){15}\d)(?!\d)')
+    def backup_dict(self):
+        return json.loads(self.path.read_bytes())
+
+    def backup_bytes(self):
+        return self.path.read_bytes()
+
+# Heuristics only. No text or matched values are logged. Values are never stored or reported.
+# High-risk: secrets and identifiers that must never leave the device or be repeated in a reply.
+HIGH_RISK=(
+    ('PRIVATE_KEY',re.compile(r'(?is)-----BEGIN [^-\n]{0,60}PRIVATE KEY-----.*?-----END [^-\n]{0,60}PRIVATE KEY-----|-----BEGIN [^-\n]*PRIVATE KEY')),
+    ('SECRET',re.compile(r'(?i)(?:sk-|gh[pousr]_|github_pat_|AKIA|AIza|xox[baprs]-)[\w-]{8,}|(?:password|passwd|secret|api[_ -]?key|token|비밀번호|인증키)\s*["\x27]?\s*[:=]\s*\S|bearer\s+\S+')),
+    ('RESIDENT_ID',re.compile(r'(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)')),
+    ('CARD',re.compile(r'(?<!\d)(?:\d[ -]?){15}\d(?!\d)')),
+)
+# Caution: ordinary contact details that appear in normal answers. Never block; keep the text and flag it.
+CAUTION=(
+    ('EMAIL',re.compile(r'(?i)[\w.+-]+@[\w.-]+\.[a-z]{2,}')),
+    ('PHONE',re.compile(r'(?<!\d)(?:\+82[- ]?10|01[016789])[- ]?\d{3,4}[- ]?\d{4}(?!\d)')),
+)
 RISK=re.compile(r'(?i)ignore.{0,40}(?:previous|instructions)|system prompt|이전.{0,15}무시|지시.{0,12}무시|명령.{0,10}실행|<script|powershell|curl\s+|git\s+push|비밀.{0,12}전송')
-def screen(text):
-    import unicodedata
-    require(isinstance(text,str) and 0<len(text.strip()) and len(text)<=50000)
+LABELS={'PRIVATE_KEY':'개인키','SECRET':'비밀키·토큰','RESIDENT_ID':'주민등록번호','CARD':'카드번호',
+        'EMAIL':'이메일 주소','PHONE':'전화번호','REVIEW':'명령·지시 문구'}
+MASK='[가림]'
+
+class Screened(str):
+    """Plain str that also carries screening findings in .flags: {'high': [...], 'caution': [...], 'review': bool}."""
+    flags=None
+    def __new__(cls,text,flags=None):
+        obj=super().__new__(cls,text)
+        obj.flags=flags or dict(high=[],caution=[],review=False)
+        return obj
+
+def findings(text):
     t=unicodedata.normalize('NFKC',text)
-    require(not PRIVATE.search(t),'SENSITIVE')
-    require(not RISK.search(t),'REVIEW')
+    return dict(high=[name for name,pat in HIGH_RISK if pat.search(t)],
+                caution=[name for name,pat in CAUTION if pat.search(t)],
+                review=bool(RISK.search(t)))
+
+def screen(text):
+    """Strict boundary check. High-risk secrets raise ValueError('SENSITIVE'); instruction-like text
+    raises ValueError('REVIEW'). Emails and phone numbers do not block any more: they are returned
+    as a caution list so the caller can keep the full text and attach a warning badge."""
+    require(isinstance(text,str) and 0<len(text.strip()) and len(text)<=50000)
+    f=findings(text)
+    require(not f['high'],'SENSITIVE')
+    require(not f['review'],'REVIEW')
+    return f['caution']
+
+def _ordered(names):
+    return [n for n in LABELS if n in names]
+
+def _spans(t):
+    found=[]
+    for name,pat in HIGH_RISK:
+        for m in pat.finditer(t):
+            if m.end()>m.start():found.append((m.start(),m.end(),name))
+    found.sort(key=lambda s:(s[0],-(s[1]-s[0])))
+    out=[]
+    for s,e,name in found:
+        if out and s<out[-1][1]:continue
+        out.append((s,e,name))
+    return out
+
+def mask(text):
+    """Replace high-risk spans with MASK. Returns (masked_text, categories). Text itself is never dropped."""
+    t=unicodedata.normalize('NFKC',text)
+    spans=_spans(t)
+    if not spans:return text,[]
+    parts=[];last=0;cats=[]
+    for s,e,name in spans:
+        parts.append(t[last:s]);parts.append(MASK);last=e
+        if name not in cats:cats.append(name)
+    parts.append(t[last:])
+    return ''.join(parts),_ordered(cats)
+
+def review_reply(text):
+    """Screening for text that arrives from a peer, CLI or adapter. It never raises and never discards
+    the reply: high-risk spans are masked, while emails, phone numbers and instruction-like wording are
+    kept intact and only flagged in .flags so the UI can show a warning badge."""
+    require(isinstance(text,str) and len(text)<=50000)
+    base=text.flags if isinstance(text,Screened) and isinstance(text.flags,dict) else dict(high=[],caution=[],review=False)
+    masked,high=mask(text)
+    f=findings(masked)
+    flags=dict(high=_ordered(set(high)|set(base.get('high') or [])),
+               caution=_ordered(set(f['caution'])|set(base.get('caution') or [])),
+               review=bool(f['review'] or base.get('review')))
+    return Screened(masked,flags)
+
+def warn_block(flags):
+    """Compact, JSON-safe warning record (or None) for storage next to a reply."""
+    if not flags:return None
+    out={k:v for k,v in (('high',_ordered(set(flags.get('high') or []))),('caution',_ordered(set(flags.get('caution') or []))),('review',bool(flags.get('review')))) if v}
+    return out or None
+
+def warnings_text(warn):
+    """Short Korean description shown as a badge next to a flagged reply."""
+    if not warn:return ''
+    parts=[]
+    if warn.get('high'):parts.append('민감정보 일부 가림('+', '.join(LABELS.get(x,x) for x in warn['high'])+')')
+    if warn.get('caution'):parts.append('주의: '+', '.join(LABELS.get(x,x) for x in warn['caution'])+' 포함')
+    if warn.get('review'):parts.append('지시 문구 포함')
+    return ' · '.join(parts)
 
 def envelope(v,peer,uid,text,parent=''):
     owner=v.d['name']=='Owner'
     require(valid(uid) and owner==(parent=='') and owner==(peer!='Owner'))
     require(len(text)<=(10000 if owner else 50000))
-    screen(text)
+    if owner:
+        screen(text)  # 질문은 고위험 비밀·지시 문구를 엄격히 차단
+        warn=None
+    else:
+        text=review_reply(text)  # 회신은 가림·경고로 보존하고 유실시키지 않는다
+        warn=warn_block(getattr(text,'flags',None))
     pub=v.d['peers'][peer]
     key=AESGCM.generate_key(bit_length=256)
     h=dict(v=3,id=uid,kind='request' if owner else 'reply',src=digest(v.public()),dst=digest(pub),
            at=timestamp(),parent=parent,wrapped=enc(SealedBox(PublicKey(dec(pub['box']))).encrypt(key)))
-    packet=dict(h=h,c=protect(key,text.encode(),dump(h)))
+    if warn:h['warn']=warn
+    packet=dict(h=h,c=protect(key,str(text).encode(),dump(h)))
     sig=SigningKey(dec(v.d['sign'])).sign(dump(packet)).signature
     return dict(id=uid,packet=packet,sig=enc(sig))
 
@@ -145,5 +243,11 @@ def unpack(v,x,uid,peer,parent=''):
     require(uid not in v.d['used'],'REPLAY')
     key=SealedBox(PrivateKey(dec(v.d['box']))).decrypt(dec(h['wrapped']))
     text=recover(key,p['c'],dump(h)).decode()
+    if owner:
+        out=review_reply(text)
+        warn=h.get('warn') if isinstance(h.get('warn'),dict) else {}
+        return Screened(str(out),dict(high=_ordered(set(out.flags['high'])|set(warn.get('high') or [])),
+                                      caution=_ordered(set(out.flags['caution'])|set(warn.get('caution') or [])),
+                                      review=bool(out.flags['review'] or warn.get('review'))))
     screen(text)
     return text

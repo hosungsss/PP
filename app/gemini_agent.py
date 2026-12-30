@@ -1,7 +1,7 @@
 """One request per local Gemini CLI worker. No keys, prompts or answers in process arguments."""
 from pathlib import Path
 import json, os, shutil, subprocess, sys, tempfile
-from secure import require,screen,valid,digest,unpack, timestamp
+from secure import require,screen,valid,digest,unpack, timestamp,review_reply
 from approval import process
 
 BASE=Path(__file__).resolve().parent
@@ -60,8 +60,7 @@ def ask(text):
         output=json.loads(proc.stdout)
         require(not output.get('error') and output.get('stats',{}).get('tools',{}).get('totalCalls',0)==0)
         answer=output['response']
-        screen(answer)
-        return answer
+        return review_reply(answer)
 
 def execute(v,e,uid,confirm):
     require(v.d['name']=='Gemini' and valid(uid) and e.spec==v.d['route'])

@@ -1,7 +1,7 @@
 """Interactive account CLIs only. No direct provider API or prompt in argv."""
 import os,sys,json,shutil,subprocess,tempfile,hashlib
 from pathlib import Path
-from secure import screen,require
+from secure import screen,require,review_reply
 from exchange import LinkError
 import gemini_agent
 LABEL={'GPT':'Codex CLI','Claude':'Claude Code','Gemini':'Gemini CLI'}
@@ -53,5 +53,4 @@ def run(binding,name,text):
    data=json.loads(call(['-p','--tools','','--strict-mcp-config','--setting-sources','','--no-session-persistence','--output-format','json'],msg))
    require(not data.get('is_error'))
    reply=data['result']
-  screen(reply)
-  return reply
+  return review_reply(reply)
