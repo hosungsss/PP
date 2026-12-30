@@ -2,7 +2,7 @@
   <img src="./app/rabbit.png" width="48" height="48" alt="빨리빨리 토끼 아이콘">
   <h1>빨리빨리 · PpalliPpalli</h1>
   <p>친구 목록에서 AI를 더블클릭하면 별도 대화창이 열리는 데스크톱 메신저</p>
-  <strong>v1.3.1 · 채팅 편의성 · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+
+  <strong>v1.3.2 · Premium UI · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+
 </div>
 
 [처음 사용하기](#start) · [상세 구조도](#architecture) · [송수신 원리](#encrypted) · [문제 해결](#diagnosis) · [소스 실행](#source)
@@ -28,6 +28,21 @@
 | 피클 · 뮤즈 | 외부 서비스에서 로그인하고 GitHub 교환 설정 | 외부 앱의 예약 실행 및 쓰기 권한은 개별 확인 |
 
 피클과 뮤즈의 무인 회신은 상대 서비스가 질문을 읽고 답을 쓰도록 설정된 경우에만 작동합니다. GitHub 연결만으로 예약 작업이 만들어지지는 않습니다.
+
+## v1.3.2 메신저 사용법
+
+| 원하는 작업 | 사용 방법 |
+|---|---|
+| 야간 테마 | 친구 화면의 달·해 버튼 또는 Ctrl+D. 작업실 편집기는 자체 보기 설정도 유지합니다. |
+| 상대 확인 | 친구를 우클릭하거나 상태 점을 누르면 프로필과 최근 회신, 채팅 및 설정 버튼이 열립니다. |
+| 답변 검토 | 말풍선 일부를 선택하고 우클릭하여 복사 또는 인용합니다. 접힌 답변은 펼치기, 특히 긴 메시지는 전체 보기로 읽습니다. |
+| 이미지 확인 | 채팅창으로 파일 한 장을 드롭하거나 ⋯ → 이미지 미리보기를 사용합니다. PNG, JPEG, GIF, WebP의 첫 화면만 표시합니다. 16 MiB와 2,400만 화소 이하의 이미지를 지원합니다. 원본 파일을 외부 AI에 전달하지 않습니다. |
+| 알림 | Windows 설정 → 알림에서 본문을 제외한 새 회신 알림을 제어합니다. 운영체제의 알림 정책에 따라 보이지 않을 수 있습니다. |
+| 창 위치 | 정상 크기로 열어 둔 방을 닫으면 위치와 크기를 저장합니다. 다시 열 때 기본 화면 범위로 제한합니다. |
+
+상태 색은 회신 기록과 현재 전달 설정을 나타냅니다. 회색은 수동 또는 미확인, 주황은 자동 전달 또는 대기, 녹색은 최근 회신 기록, 빨강은 중단이나 오류를 뜻합니다. 실제 로그인은 진단실에서 별도로 확인하세요. 움직이는 점은 로컬 응답 프로그램이 처리 중일 때 표시합니다. 외부 AI의 실시간 타이핑 여부를 수집하지 않습니다.
+
+[화면 처리 코드](app/premium.py) · [상호작용 시험](tests/premium_test.py)
 
 ## v1.3.1 채팅 편의성
 
@@ -305,7 +320,7 @@ flowchart TD
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp pywin32
+.\.venv\Scripts\python.exe -m pip install Pillow==13.0.0 tkinterdnd2==0.7.0 pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp pywin32
 .\.venv\Scripts\python.exe -B -E -s -X utf8 app\desktop.py
 ```
 
@@ -317,7 +332,7 @@ Apple Silicon과 Intel용입니다. Homebrew와 Python 3.12 환경을 준비하�
 brew install python@3.12 python-tk@3.12
 cd app
 python3.12 -m venv .venv
-.venv/bin/python -m pip install pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp
+.venv/bin/python -m pip install Pillow==13.0.0 tkinterdnd2==0.7.0 pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp
 ./Start.command
 ```
 

@@ -1,4 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
+import premium
 import mailbox9,login_center,components
 import tkinter as tk
 from ui import glyph,art,rounded,bubble as speech
@@ -25,8 +26,8 @@ def label(p,t,size=13,b=False,fg=INK,**kw):
 def button(p,t,fn,bg=None,fg=INK,size=13):
  w=tk.Button(p,text=t,command=fn,bg=bg or p['bg'],fg=fg,font=(FONT,-size),relief='flat',bd=0,highlightthickness=0,padx=9,pady=6,cursor='hand2',activebackground='#e6e8eb')
  base=w['bg']
- w.bind('<Enter>',lambda e:w.configure(bg='#f5da00' if base==GOLD else '#e4e8ec'))
- w.bind('<Leave>',lambda e:w.configure(bg=base))
+ w.bind('<Enter>',lambda e:w.configure(bg='#f5da00' if base==GOLD else '#395272' if getattr(w._root(),'night',False) else '#e4e8ec'))
+ w.bind('<Leave>',lambda e:w.configure(bg=premium.CARD if getattr(w._root(),'night',False) and base!=GOLD else base))
  return w
 def clear(p):
  for x in p.winfo_children():x.destroy()
@@ -80,13 +81,16 @@ class App(Auto):
   self.stars=self.h.setdefault('stars',[]);self.folds=self.h.setdefault('expanded',{'all':True})
   self.sound=self.h.setdefault('sound',dict(enabled=True,level=65))
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
+  premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.3.1');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.3.2');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
+  if root.factor>1:
+   root.geometry(f'{min(round(490*root.factor),root.winfo_screenwidth())}x{min(round(834*root.factor),root.winfo_screenheight()-80)}')
   self.nav={};self.selected=None
-  label(rail,'',image=self.images['rabbit']).pack(pady=(17,13))
+  brand=label(rail,"",image=self.images["rabbit"],cursor="hand2");brand.pack(pady=(17,13));brand.bind("<Button-1>",lambda e:self.switch("친구"))
   frame(rail,'#dfe5ed',height=1).pack(fill='x',padx=17,pady=(0,12))
   for i,(name,key) in enumerate([('친구','people'),('채팅','chat'),('고정','pin')],1):
    b=glyph(rail,name,key,lambda n=name:self.switch(n),True);b.pack(pady=4);self.nav[name]=b
@@ -99,6 +103,8 @@ class App(Auto):
   self.heading=label(head,'친구',23,True);self.heading.pack(side='left')
   glyph(head,'＋ 추가','add',self.add).pack(side='right')
   glyph(head,'새 채팅','new',self.group).pack(side='right',padx=3)
+  self.theme_btn=button(head,'☀' if root.night else '☾',lambda:premium.toggle(self),'#eef2f8',size=17)
+  self.theme_btn.pack(side='right',padx=5)
   self.query=tk.StringVar()
   shell=rounded(root,'#f3f5f8',14);shell.configure(height=40);shell.pack(fill='x',padx=18,pady=(0,7))
   line=frame(shell,'#f3f5f8');line.place(x=9,y=4,relwidth=1,width=-18,height=32)
@@ -122,9 +128,11 @@ class App(Auto):
   for evt in ('<KeyPress>','<ButtonPress>','<MouseWheel>'):root.bind_all(evt,lambda e:setattr(self,'last',time.monotonic()),add='+')
   self.init_auto();self.refresh();self.apply_replies();root.after(150,self.tick)
  def save(self):
-  for ch in self.windows.values():ch.d['draft']=ch.input.get('1.0','end-1c')
+  for ch in self.windows.values():
+   ch.d['draft']=ch.input.get('1.0','end-1c')
   dispatch(self.v,None,'/history',self.h)
  def switch(self,n):
+  premium.fade(self.root)
   self.tab=n;self.hint.config(text='친구 검색' if n=='친구' else '채팅방과 메시지 검색');self.query.set('');self.canvas.yview_moveto(0)
  def refresh(self):
   clear(self.body);self.heading.config(text=self.tab)
@@ -184,9 +192,14 @@ class App(Auto):
    desc='작성 중 · '+draft if draft else (latest['agent']+' · '+latest['reply'] if latest and latest.get('time','')>=m['at'] else m['task'] if m else '새 대화')
   info=frame(bar);info.pack(side='left',fill='both',expand=True)
   title=label(info,('◆  ' if not direct and a.get('pinned') else '')+name,15,True);title.pack(anchor='w')
+  if direct:
+   dot=label(img,'●',12,True,premium.color(self.status_for(a)));dot.place(relx=1,rely=1,anchor='se')
+   dot.bind('<Button-1>',lambda e:premium.profile(self,a))
+   img.bind('<Button-3>',lambda e:premium.profile(self,a))
   sub=label(info,desc.replace('\n',' ')[:36],12,fg=GRAY);sub.pack(anchor='w')
   parts=(bar,img,info,title,sub)
   def paint(col):
+   if self.root.night:col=premium.CARD if col!=WHITE else premium.DARK
    if direct:star.configure(bg=col,activebackground=col)
    for w in parts:w.configure(bg=col)
   for w in parts:
@@ -199,7 +212,7 @@ class App(Auto):
    w.bind('<Button-1>',select)
    w.bind('<Return>',lambda e:self.direct(a) if direct else self.open(a))
    w.bind('<Double-Button-1>',lambda e:self.direct(a) if direct else self.open(a))
-   w.bind('<Button-3>',lambda e:self.config('AI 연결',a) if direct else self.open(a))
+   w.bind('<Button-3>',lambda e:premium.profile(self,a) if direct else self.open(a))
   bar.agent=a
  def star(self,a):
   if a in self.stars:self.stars.remove(a)
@@ -262,6 +275,7 @@ class App(Auto):
  def quit(self):
   if self.installing:return mb.showinfo("설치 및 진단","진단 완료 후 종료하세요.")
   if self.busy or self.worker.child:return mb.showinfo('작업 중','연결 작업이 끝나면 종료해 주세요.')
+  for ch in self.windows.values():premium.remember(ch)
   self.save()
   if self.tray:self.tray.close()
   self.root.destroy()
@@ -306,6 +320,7 @@ class App(Auto):
     import studio
     completed+=int(studio.prepare(d))
    if changed and id(d) in self.windows:self.windows[id(d)].render()
+  if count and getattr(self.tray,'notice',None) and self.sound.get("desktop",True):self.tray.notice(count)
   if count:self.save();self.repaint();notify(self.sound);self.status.set('새 회신 '+str(count)+'건'+(' · 그룹 검토 준비 완료' if completed else ''))
  def send(self,m,r,ch):
   from secure import envelope,digest
@@ -535,6 +550,9 @@ class App(Auto):
   tk.Checkbutton(f,text='회신 알림음 사용',variable=on,bg=WHITE,command=audio).pack(anchor='w',padx=18,pady=12)
   scale=tk.Scale(f,from_=0,to=100,orient='horizontal',bg=WHITE,highlightthickness=0);scale.set(self.sound['level']);scale.config(command=audio);scale.pack(fill='x',padx=20)
   button(f,'빨리빨리! 미리듣기',lambda:notify(self.sound),GOLD).pack(pady=12)
+  if os.name=='nt':
+   alerts=tk.BooleanVar(w,value=self.sound.get('desktop',True))
+   tk.Checkbutton(f,text='Windows 새 답변 알림 · 본문 숨김',variable=alerts,command=lambda:(self.sound.update(desktop=alerts.get()),self.save())).pack()
   text(f,'Windows 기기 내 한국어 음성으로 재생합니다. 음성이 없으면 효과음이 재생됩니다. 완전 종료는 자동 전달 탭에서 선택하세요.')
   button(f,'암호화 백업 저장',self.backup,'#eee').pack(pady=8)
   button(f,'최근 감사 기록',lambda:mb.showinfo('감사 기록','\n'.join(datetime.fromtimestamp(t).strftime('%m/%d %H:%M')+'  '+k for t,k,u in self.v.d['audit'][-15:]),parent=w)).pack()
@@ -578,6 +596,7 @@ class Chat:
   w.bind('<Control-f>',lambda e:self.search())
   w.bind('<Escape>',lambda e:self.reset_search() if self.findbar.winfo_manager() else None)
   self.head=head=frame(w,WHITE);head.pack(fill='x')
+  self.expanded=set()
   self.names=d.get('recipients') or ([d['direct']] if d.get('direct') else [r['agent'] for r in d['list'][-1]['targets']] if d['list'] else app.agents[:2])
   label(head,'',image=app.images.get(d.get('direct'),app.images['rabbit'])).pack(side='left',padx=(12,8),pady=11)
   glyph(head,'⋯','more',self.menu).pack(side='right',padx=5)
@@ -593,7 +612,7 @@ class Chat:
   glyph(row,'검색','search',self.search).pack(side='left')
   glyph(row,'☺','smile',self.emoji).pack(side='left')
   self.meter=label(row,'',11,fg=GRAY);self.meter.pack(side='right',padx=4)
-  self.input=t=tk.Text(bottom,height=3,bd=0,padx=8,pady=4,highlightthickness=0,wrap='word',font=(FONT,-15),undo=True)
+  self.input=t=tk.Text(bottom,height=3,bd=0,padx=8,pady=4,highlightthickness=0,wrap='word',font=(FONT,-round(15*app.root.factor)),undo=True)
   self.cue=cue=label(t,'메시지를 입력하세요',14,fg=GRAY)
   cue.bind('<Button-1>',lambda e:t.focus_set())
   def hint(e=None):
@@ -631,6 +650,8 @@ class Chat:
    self.schedule_read()
   self.canvas.config(yscrollcommand=scroll)
   self.flow.bind('<Configure>',self.resize,add='+')
+  premium.restore(self)
+  premium.enable_drop(self)
   self.render()
  def persist_draft(self):
   self.draft_id=None
@@ -688,8 +709,9 @@ class Chat:
   self.scroll_id=self.w.after(45,finish)
  def resize(self,e):
   self.settle()
-  for b in self.bubbles:b.config(wraplength=max(195,int(e.width*.70)))
+  for b in self.bubbles:b.fit(max(195,int(e.width*.70)))
  def close(self):
+  premium.remember(self)
   for task in (self.read_id,self.scroll_id,self.draft_id,self.debounce):
    if task:self.w.after_cancel(task)
   self.app.save();self.app.windows.pop(id(self.d),None);self.w.destroy();self.app.refresh()
@@ -715,6 +737,7 @@ class Chat:
    self.app.save();self.render()
    self.cue.config(text='Ctrl + Enter로 전송' if self.d['safe_enter'] else '메시지를 입력하세요')
   m.add_separator()
+  m.add_command(label='이미지 미리보기',command=lambda:premium.preview(self))
   m.add_command(label='Enter로 전송하기' if self.d.get('safe_enter') else 'Ctrl + Enter로만 전송하기',command=toggle_enter)
   m.add_command(label='전체 검색 · 답변 비교',command=lambda:monitor.archive(self))
   m.add_command(label='문서 내용 불러오기',command=lambda:monitor.attach(self))
@@ -779,10 +802,12 @@ class Chat:
   for w in (self.canvas,self.flow):w.configure(bg=bg)
   if len(self.names)==1:
    a=self.names[0]
-   self.sub.config(text=self.app.status_for(a))
+   st=self.app.status_for(a);self.sub.config(text='●  '+st,fg=premium.color(st))
   p=self.flow;clear(p);self.bubbles=[]
-  def bubble(t,me):
-   self.bubbles.append(speech(p,t,me,GOLD if me else WHITE,FONT))
+  def bubble(t,me,full=None):
+   item=speech(p,t,me,GOLD if me else WHITE,FONT)
+   premium.message(self,item,full or t)
+   self.bubbles.append(item)
   messages=[m for m in self.d['list'] if not q or q.lower() in (m['task']+' '+ ' '.join(r.get('reply') or '' for r in m['targets'])).lower()]
   if q:button(p,'검색 결과 '+str(len(messages))+'건 · 전체 보기',self.reset_search,WHITE).pack(pady=5)
   if not messages and q:label(p,'일치하는 대화가 없습니다.',14,fg='#405268').pack(pady=18)
@@ -802,7 +827,11 @@ class Chat:
     label(p,'  '+day+'  ',12,True,'#415c73').pack(pady=(12,2))
    at=sent.strftime('%H:%M')
    stamp=label(p,at,11,fg='#455969');stamp.pack(pady=(14,2));self.marks.append((m,stamp))
-   bubble(m['task'],True)
+   original=m['task']
+   if len(original)>1600 or original.count('\n')>24:
+    bubble('\n'.join(original[:600].splitlines()[:10])+' …',True,original)
+    button(p,'질문 전체 보기',lambda t=original:premium.reader(self,t),WHITE,size=12).pack(anchor='e',padx=17)
+   else:bubble(original,True)
    for r in m['targets']:
     a=r['agent'];uid=r['id'];rec=self.app.v.d['sent'].get(uid)
     state=r.get('source') or (rec['state'] if rec else '전달 전')
@@ -813,13 +842,24 @@ class Chat:
     if r.get('time'):
      try:state+='   '+datetime.fromisoformat(r['time']).astimezone().strftime('%H:%M')
      except (TypeError,ValueError):pass
-    label(p,a+'   ·   '+state,12,True,'#344f60').pack(anchor='w',padx=15,pady=(7,2))
+    tag=label(p,a+'   ·   '+state,12,True,'#344f60')
+    tag.pack(anchor='w',padx=15,pady=(7,2))
+    if state=='답변 처리 중' and not r.get('reply'):premium.pulse(tag,tag['text'])
     line=frame(p)
     def action(t,fn):
      k={'답변 복사':'copy','인용':'quote','♥':'heartfilled','♡':'heart'}.get(t)
      (glyph(line,t,k,fn) if k else button(line,t,fn,WHITE,size=12)).pack(side='left',padx=2)
     if r.get('reply'):
-     bubble(r['reply'],False);self.answers.append((r,self.bubbles[-1].master))
+     full=r['reply'];long=len(full)>700 or full.count('\n')>=12
+     large=len(full)>4500 or full.count('\n')>120
+     folded=large or (long and uid not in self.expanded and not q)
+     shown='\n'.join(full[:480].splitlines()[:8])+' …' if folded else full
+     bubble(shown,False,full);self.answers.append((r,self.bubbles[-1].master))
+     if large:action('전체 보기',lambda t=full:premium.reader(self,t))
+     elif long and not q:
+      def flip(key=uid):
+       self.expanded.symmetric_difference_update({key});self.jump=key;self.render()
+      action('펼치기' if folded else '접기',flip)
      def like(x=r):x['liked']=not x.get('liked');self.app.save();self.render()
      action('♥' if r.get('liked') else '♡',like)
      action('답변 복사',lambda x=r:self.copy(x['reply']))
@@ -843,10 +883,11 @@ class Chat:
     line.pack(anchor='w',padx=12,pady=(2,8))
   self.settle()
 def run_app(v):
+ premium.dpi()
  root=tk.Tk();app=App(root,v)
- if '--settings' not in sys.argv and not app.h.get('setup131'):
+ if '--settings' not in sys.argv and not app.h.get('setup132'):
   def first():
-   components.show(app);app.h['setup131']=True;app.save()
+   components.show(app);app.h['setup132']=True;app.save()
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()
