@@ -85,7 +85,7 @@
 ### 5. 시험·CI
 
 - 헤드리스 `pytest` 스위트: `tests/test_secure.py`, `test_context.py`, `test_storage.py`, `test_exchange.py`, `test_automatic.py`, `test_transports.py` (70개 항목).
-- `ruff check`(문법·미정의 이름·미사용 import: `E9`, `F`)과 GitHub Actions `.github/workflows/ci.yml`(Ubuntu + Windows, Python 3.12).
+- `ruff check`(문법·미정의 이름·미사용 import: `E9`, `F`) 통과. GitHub Actions `.github/workflows/ci.yml`(Ubuntu + Windows, Python 3.12, `compileall`·`ruff`·`pytest`)은 로컬 브랜치 `feat/s-tier-upgrade-ci`에 커밋해 두었습니다(권한 문제로 이 브랜치에는 미포함).
 - 기존 tkinter GUI 시험(`tests/*_test.py`, `flows.py`, `edge2.py` 등)은 이 저장소에서 돌리지 않습니다. 디스플레이와 tkinter가 있는 Windows/macOS에서 직접 실행해야 합니다.
 
 ### 남은 확인 사항
@@ -93,6 +93,7 @@
 - **라이선스** — 이 저장소에는 아직 `LICENSE` 파일이 없습니다. MIT/Apache-2.0 같은 라이선스 추가를 권장합니다(PR 본문에도 남김).
 - **구독 CLI 자동 호출** — Codex CLI·Claude Code·Gemini CLI를 자동 호출하는 기능은 각 서비스 약관·사용 정책 확인이 필요합니다.
 - **실기기 검증** — `desktop.py`의 잠금·문맥·배지 표시는 헤드리스 CI가 아니라 실기기 GUI 시험으로 확인해야 합니다.
+- **CI 워크플로 파일** — `.github/workflows/ci.yml`은 현재 push 토큰(GitHub App)에 `workflows` 권한이 없어 git push와 Contents API 모두 거부됩니다. 유지보수자가 해당 파일을 직접 추가하거나 `workflows` 권한을 주면 `feat/s-tier-upgrade-ci` 브랜치의 커밋을 반영할 수 있습니다.
 - **v1.4.0 기반** — 이 브랜치는 v1.4.0이 `main`에 병합된 뒤 그 위로 리베이스했고, 위키(v1.4.0 사용 설명서) 규약과 맞춰 두었습니다: 교환 파일은 기존 평면 경로(`RelayExchange04/inbox|outbox/{id}.json`, `agents/pickle|muse/{id}.txt`) 유지, 질문 1~10,000자 한도 유지, 평문 메일함의 `QUESTION`/`ANSWER` 줄 규약을 문맥 생성에서도 준수, GitHub 평문 조회의 한 건 연결 실패는 `mail_errors`로 격리, v1.4.0의 `confirming_cancel`·5초 취소 유예(`due`)·`pending_image`/`image` 첨부와 호환.
 
 <a id="wiki-check"></a>
