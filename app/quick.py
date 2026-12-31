@@ -31,6 +31,8 @@ def targets(ch):
 
 
 def banner(ch):
+    if ch.d.get('web153'):
+        return ch.d['web153']['cli']+' · 바로 대화  |  계정 변경  ›'
     chosen = targets(ch)
     if ch.app.h.get('paused120'):
         return '자동 전달 일시정지  ·  설정 열기'
@@ -38,7 +40,7 @@ def banner(ch):
         return '기존 방식 · 전체 대상  |  간편 연결  ›'
     if chosen is None:
         ready = [a for a in ch.names if mode(ch.app, ch.d, a)]
-        return f'간편 연결   ·   자동 전달 설정 {len(ready)}/{len(ch.names)}   ›'
+        return ('웹 로그인 · 바로 대화  ›' if any(n in (*CLI,'ChatGPT') for n in ch.names) else f'간편 연결   ·   자동 전달 설정 {len(ready)}/{len(ch.names)}   ›')
     if len(chosen) != len(ch.d['quick_targets']):
         return '연결 확인 필요  ·  받을 AI 다시 선택  ›'
     if len(chosen)>3:
@@ -173,6 +175,7 @@ def show(ch):
         for n in plain:
             app.mail[n]=True
             app.prefs[n]=False
+        ch.d.pop('web153',None)
         ch.d.pop('classic152',None)
         ch.d['quick_targets']=picks
         ch.d['group_mail']=plain if group else []
@@ -183,6 +186,7 @@ def show(ch):
         if send and ch.input.get('1.0','end-1c')==original:ch.send()
 
     def manual():
+        ch.d.pop('web153',None)
         ch.d['classic152']=True
         ch.d.pop('quick_targets',None)
         ch.d.pop('group_mail',None)
