@@ -30,5 +30,5 @@
 
 **남은 작업**
 
-- `mcp 1.29.0`, `pydantic-settings 2.12.0`, `pypdf 6.21.4`, `Pillow 13.0.0`에 공개된 취약점이 있다. 해시가 고정된 `app/win.lock`은 Windows 설치 시험과 함께 올려야 한다.
+- `mcp 1.30.0`으로 올리고 `pydantic-settings 2.14.2`를 사용하며 `pypdf 7.2.0`으로 올렸다. `Pillow 13.0.0`에는 현재 공개된 버전보다 먼저 제공되지 않는 CVE 수정이 없으므로 남아 있을 수 있다. 해시가 고정된 `app/win.lock`은 Windows 설치 시험과 함께 올려야 한다.
 - `LICENSE` 파일이 없다.
