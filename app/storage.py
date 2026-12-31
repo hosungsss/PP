@@ -34,6 +34,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import secure
+import pp_ops
 from secure import atomic, dec, dump, enc, name_ok, new_id, require, valid
 
 SCHEMA = 1
@@ -411,6 +412,9 @@ class Store:
         history = self.d.get('history')
         rooms = (history or {}).get('data') or []
         live = set()
+        previous_targets = {}
+        for tkey in self._target_snap:
+            previous_targets.setdefault(tkey[:2], []).append(tkey)
         for pos, room in enumerate(rooms):
             rk = self._room_key(room)
             live.add(rk)
@@ -467,7 +471,10 @@ class Store:
                                sqlite3.Binary(seal(self.body_key, 'target.meta', (rk, idx, tpos), traw))))
                     self._target_snap[tkey] = (reply, th)
                     stats['targets'] += 1
-                for tkey in [k for k in self._target_snap if k[0] == rk and k[1] == idx and k[2] >= len(targets)]:
+                for tkey in previous_targets.get(key, ()):
+                    if tkey[2] < len(targets):
+                        continue
+                    reply_changed = True
                     c.execute('DELETE FROM target WHERE room_key=? AND msg_idx=? AND pos=?', (rk, idx, tkey[2]))
                     del self._target_snap[tkey]
                     stats['deleted'] += 1
@@ -484,7 +491,7 @@ class Store:
                 if self._fts:
                     c.execute('DELETE FROM msg_fts WHERE rowid=?', (mid,))
                 del self._msg_snap[key]
-                for tkey in [k for k in self._target_snap if k[0] == rk and k[1] == key[1]]:
+                for tkey in previous_targets.get(key, ()):
                     del self._target_snap[tkey]
                 stats['deleted'] += 1
         for rk in [k for k in self._room_snap if k not in live]:
@@ -611,6 +618,8 @@ class Store:
                 pass
 
     # ── search ─────────────────────────────────────────────────────────
+
+    @pp_ops.measured("search")
     def search(self, query, limit=50):
         """Case-insensitive substring search over decrypted message bodies.
         Uses the token-hash FTS5 index to narrow candidates, then verifies by substring on the
@@ -630,15 +639,17 @@ class Store:
         hashes = query_hashes(q)
         if self._fts and hashes:
             try:
-                match = ' OR '.join('"' + h + '"' for h in sorted(hashes))
-                rows = self.conn.execute('SELECT rowid FROM msg_fts WHERE msg_fts MATCH ? LIMIT 4000', (match,)).fetchall()
-                candidate_ids = {r[0] for r in rows}
-                id_to_key = {v[2]: k for k, v in self._msg_snap.items() if len(v) > 2}
+                # Every matching body must contain each selected bigram. Bound the
+                # expression and switch to ordered scanning for dense matches.
+                match = ' AND '.join('"' + h + '"' for h in sorted(hashes)[:32])
+                rows = self.conn.execute(
+                    'SELECT m.room_key,m.idx FROM msg_fts JOIN message m ON m.id=msg_fts.rowid WHERE msg_fts MATCH ? LIMIT 257',
+                    (match,)).fetchall()
+                if len(rows) > 256:
+                    return self._scan_history(history, hit, limit)
                 wanted = {}
-                for rowid in candidate_ids:
-                    key = id_to_key.get(rowid)
-                    if key:
-                        wanted.setdefault(key[0], set()).add(key[1])
+                for rk, idx in rows:
+                    wanted.setdefault(rk, set()).add(idx)
                 for room in history:
                     rk = self._room_keys.get(id(room))
                     idxs = wanted.get(rk) if rk else None
@@ -652,6 +663,11 @@ class Store:
                 return results
             except sqlite3.Error:
                 results = []
+        return self._scan_history(history, hit, limit)
+
+    @staticmethod
+    def _scan_history(history, hit, limit):
+        results = []
         for room in history:
             for idx, m in enumerate(room.get('list') or []):
                 if isinstance(m, dict) and hit(m):

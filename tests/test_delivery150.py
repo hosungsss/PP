@@ -1,4 +1,4 @@
-import copy,io,json,zipfile,hashlib
+import copy,io,json,zipfile
 from types import SimpleNamespace
 import pytest
 import delivery,storage,docread,sessions,updater,secure

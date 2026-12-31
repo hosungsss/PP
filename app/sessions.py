@@ -1,5 +1,5 @@
 """Interactive account CLIs only. No direct provider API or prompt in argv."""
-import os,sys,json,shutil,subprocess,tempfile,hashlib
+import os,json,shutil,subprocess,tempfile,hashlib
 from pathlib import Path
 from secure import screen,require,review_reply
 from exchange import LinkError
