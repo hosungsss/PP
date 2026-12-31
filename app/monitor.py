@@ -4,14 +4,14 @@ import json,queue,threading,time,secrets,platform
 import tkinter as tk
 from tkinter import ttk,messagebox as mb,filedialog
 from pathlib import Path
-import components,login_center,mailbox9
+import delivery,components,login_center,mailbox9
 from secure import new_id,timestamp
 from exchange import Exchange
 
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'1.4.1','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'1.5.0','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -76,7 +76,7 @@ def show(app):
     from desktop import popup,button,label,frame,GOLD
     old=getattr(app,'monitor',None)
     if old and old.winfo_exists():old.lift();return
-    w=app.monitor=popup(app.root,'연결 진단실','810x600')
+    w=app.monitor=popup(app.root,'연결 진단실','830x690')
     w.minsize(735,540)
     label(w,'연결 진단실',22,True).pack(anchor='w',padx=22,pady=14)
     state=label(w,'로그인과 저장소 확인 중…',13)
@@ -117,7 +117,20 @@ def show(app):
     update=button(top,"버전 확인",versions,"#edf1f7");update.pack(side="left",padx=3)
     stop=button(w,'',pause,'#ffeadf');stop.pack(fill='x',padx=22,pady=6)
     label(w,'일시정지는 새 자동 전송과 자동 조회에 적용됩니다. 실행 중인 호출과 외부 예약 작업은 계속됩니다.',12,wraplength=680).pack()
+    stream=tk.BooleanVar(w,value=bool(app.h.get('stream150')))
+    def toggle_stream():
+        app.h['stream150']=stream.get()
+        app.save()
+    ttk.Checkbutton(w,text='Claude Code 스트리밍 · 글자 수 실시간 표시, 본문은 검증 후 표시',variable=stream,command=toggle_stream).pack()
+    enabled=tk.BooleanVar(w,value=bool(app.h.get('check_updates150')))
+    def toggle():
+        app.h['check_updates150']=enabled.get()
+        app.save()
+    ttk.Checkbutton(w,text='시작할 때 GitHub 정식 버전 조회 (설치는 직접 승인)',variable=enabled,command=toggle).pack()
+    summary=label(w,'',12,True)
+    summary.pack()
     def paint():
+        summary.config(text=delivery.health(app.v.d,timestamp()))
         stop.config(text='자동 처리 재개' if app.h.get('paused120') else '자동 처리 일시정지')
         for n,r in stats(app).items():
             table.item(n,values=(n,data.get('login',{}).get(n,'확인 중'),f"{r['wait']} / {r['failed']}",'—' if r['seconds'] is None else str(r['seconds'])+'초',r['test']))

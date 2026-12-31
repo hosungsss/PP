@@ -50,7 +50,43 @@ def run(binding,name,text):
   else:
    auth=json.loads(call(['auth','status','--json'],timeout=15))
    if not auth.get('loggedIn') or auth.get('authMethod')!='claude.ai':raise LinkError('Claude Code에서 Claude 계정으로 로그인하세요.')
+   if binding.get('_progress'):return stream_claude(p,msg,tmp,env,binding['_progress'])
    data=json.loads(call(['-p','--tools','','--strict-mcp-config','--setting-sources','','--no-session-persistence','--output-format','json'],msg))
    require(not data.get('is_error'))
    reply=data['result']
   return review_reply(reply)
+
+def streamed_result(proc,progress):
+ # Partial, unverified text stays out of Tk, history, logs and the exchange.
+ total=chars=0
+ result=None
+ while True:
+  line=proc.stdout.readline(2000001)
+  if not line:break
+  total+=len(line)
+  require(total<=2000000)
+  obj=json.loads(line)
+  if obj.get('type')=='stream_event':
+   delta=obj['event'].get('delta',{})
+   if delta.get('type')=='text_delta':
+    chars+=len(delta['text'])
+    progress(chars)
+  elif obj.get('type')=='result':
+   require(result is None and not obj.get('is_error'))
+   result=obj['result']
+ require(proc.wait()==0 and isinstance(result,str))
+ return review_reply(result)
+
+def stream_claude(p,msg,tmp,env,progress):
+ import threading
+ args=[str(p),'-p','--tools','','--strict-mcp-config','--setting-sources','','--no-session-persistence','--output-format','stream-json','--verbose','--include-partial-messages']
+ with subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,cwd=tmp,env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as proc:
+  timer=threading.Timer(150,proc.kill)
+  timer.start()
+  try:
+   proc.stdin.write(msg)
+   proc.stdin.close()
+   return streamed_result(proc,progress)
+  finally:
+   timer.cancel()
+   if proc.poll() is None:proc.kill()

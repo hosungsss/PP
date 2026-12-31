@@ -123,7 +123,7 @@ def show(ch):
             items.append(f"## [{i}] {n['title']} · {n['at']}\n"+n['body'][start:start+2150])
         replace('검색 근거 · '+key,'\n\n'.join(items))
     def load():
-        path=filedialog.askopenfilename(parent=w,filetypes=[('문서','*.pdf *.docx *.pptx *.hwpx *.md *.txt *.csv')])
+        path=filedialog.askopenfilename(parent=w,filetypes=[('문서','*.pdf *.xlsx *.docx *.pptx *.hwpx *.md *.txt *.csv')])
         if not path:return
         q=queue.Queue()
         def work():

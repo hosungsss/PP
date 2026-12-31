@@ -38,6 +38,7 @@ class FakeAuto(Auto):
         self.tray = None
         self.saves = 0
         self.jobs = []
+        self.live_counts = {}
         self.scans = 0
 
     def save(self):
@@ -219,3 +220,32 @@ def test_recovery(monkeypatch,reason,stage):
     finish(work())
     assert rec["stage"]==stage and rec["tries"]==1 and rec["packet"]
     assert app.status.value
+
+
+def test_late_worker_does_not_replace_received_reply():
+    uid = new_id()
+    rec = make_record("Peer", timestamp())
+    target = dict(id=uid)
+    app = FakeAuto(ROUTE, {uid: rec}, [dict(list=[dict(targets=[target])])], {"Peer": True})
+    app.pump()
+    _, _, finish = app.jobs[0]
+    app.live_counts[uid] = 7
+    app.v.d["used"][uid] = dict(reply="확인")
+    rec.update(state="회신 도착", stage=None)
+    finish("네트워크")
+    assert uid not in app.live_counts
+    assert rec["state"] == "회신 도착" and rec["stage"] is None
+    assert app.v.d["used"][uid]["reply"] == "확인"
+
+
+@pytest.mark.parametrize("defer", [True, False])
+def test_reserve_event_boundary(monkeypatch, defer):
+    app = FakeAuto(ROUTE, {}, [], {"Peer": True})
+    app.v.d["peers"] = {"Peer": {}}
+    events = []
+    app.v.event = lambda action, uid: events.append((action, uid))
+    monkeypatch.setattr(automatic, "envelope", lambda *args: {"data": "sample"})
+    uid = new_id()
+    app.reserve(dict(task="질문"), dict(id=uid, agent="Peer"), defer=defer)
+    assert app.v.d["sent"][uid]["stage"] == "post"
+    assert events == ([] if defer else [("queued", uid)])

@@ -3,7 +3,7 @@ import hashlib,zipfile,sys
 from pathlib import Path
 
 def check(root):
-    files=[root/'PpalliPpalli-Setup-1.4.1-x64.exe',root/'PpalliPpalli-1.4.1-macOS.zip']
+    files=[root/'PpalliPpalli-Setup-1.5.0-x64.exe',root/'PpalliPpalli-1.5.0-macOS.zip']
     with files[0].open('rb') as f:
         if f.read(2)!=b'MZ':raise ValueError('invalid Windows executable')
     with zipfile.ZipFile(files[1]) as z:

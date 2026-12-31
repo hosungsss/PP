@@ -3,6 +3,33 @@ import re,sys,zipfile,io
 from pathlib import Path
 from xml.etree import ElementTree as XML
 
+def spreadsheet(data):
+    # Read stored values only. No formulas, hyperlinks, macros or external references.
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        parts=[n for n in z.namelist() if re.fullmatch(r'xl/(sharedStrings|worksheets/sheet[0-9]+)\.xml',n)]
+        if len(set(parts))!=len(parts) or len(parts)>101 or sum(z.getinfo(n).file_size for n in parts)>16*1024**2:
+            raise ValueError()
+        def tree(name):
+            raw=z.read(name)
+            if b'<!' in raw or b'\0' in raw:raise ValueError()
+            return XML.fromstring(raw)
+        def text(node):
+            return ''.join(x.text or '' for x in node.findall('.//{*}t'))
+        shared='xl/sharedStrings.xml'
+        pool=[text(si) for si in tree(shared).findall('{*}si')] if shared in parts else []
+        for name in sorted(set(parts)-{shared},key=lambda n:int(re.search('[0-9]+',n)[0])):
+            yield '## '+Path(name).stem+' (원시 값)'
+            for cell in tree(name).iter():
+                if cell.tag.split('}')[-1]!='c':continue
+                kind=cell.get('t')
+                value=cell.findtext('{*}v') or ''
+                if cell.find('{*}f') is not None:value='[수식 생략]'
+                elif kind=='inlineStr':value=text(cell)
+                elif kind=='s':
+                    if not value.isdecimal() or int(value)>=len(pool):raise ValueError()
+                    value=pool[int(value)]
+                if value:yield cell.get('r','?')+' '+value
+
 def extract(path):
     path=Path(path)
     if not path.is_file() or path.stat().st_size>16*1024**2:raise ValueError()
@@ -10,6 +37,7 @@ def extract(path):
     data=path.read_bytes()
     if ext in ('.md','.csv','.txt'):
         yield data.decode('utf-8-sig')
+    elif ext=='.xlsx':yield from spreadsheet(data)
     elif ext=='.pdf':
         from pypdf import PdfReader
         reader=PdfReader(io.BytesIO(data))

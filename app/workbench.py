@@ -24,12 +24,15 @@ def elapsed(rec,now):
         if rec.get('stage')=='post' and not rec.get('tries'):return f"전송까지 {rec['due']-now}초"
         return f"재시도까지 {rec['due']-now}초"
     sec=max(0,now-rec['at'])
+    if sec>=300 and rec['state']=='기록 완료':return f'응답 지연 {sec//60}분 · 수신 여부 미확인'
     return f'{sec//60}분 {sec%60:02}초' if sec>=60 else f'{sec}초'
 
 def clock(ch):
     now=timestamp()
-    for tag,text,rec in ch.timers:
-        if tag.winfo_exists():tag.configure(text=text+'   ·   '+elapsed(rec,now))
+    for tag,text,rec,uid in ch.timers:
+        count=ch.app.live_counts.get(uid)
+        progress=f' · {count}자 수신 중' if count else ''
+        if tag.winfo_exists():tag.configure(text=text+progress+'   ·   '+elapsed(rec,now))
     ch.clock_id=ch.w.after(1000,lambda:clock(ch))
 
 def find(rooms,term):
@@ -116,7 +119,7 @@ def compare(ch,msg):
 def document(ch):
     from desktop import popup,button,label,GOLD
     from studio import loadfile
-    path=filedialog.askopenfilename(parent=ch.w,filetypes=[('문서','*.txt *.md *.csv *.docx *.pptx *.pdf *.hwpx')])
+    path=filedialog.askopenfilename(parent=ch.w,filetypes=[('문서','*.txt *.md *.csv *.xlsx *.docx *.pptx *.pdf *.hwpx')])
     if not path:return
     w=popup(ch.w,'문서 미리보기','670x570')
     status=label(w,'문서를 읽고 있습니다…');status.pack(pady=10)

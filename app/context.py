@@ -145,3 +145,16 @@ def prompt(task,ctx=None,*,agents=None,max_total=MAX_PROMPT):
     if isinstance(ctx,dict) and (ctx.get('turns') or ctx.get('quotes')):
         return render(task,ctx,max_total=max_total)
     return task
+
+def digest_note(messages):
+    """Local extractive timeline. No provider and no automatic insertion into prompts."""
+    rows=[]
+    for msg in messages[-50:]:
+        def excerpt(value):
+            piece,_,_=_prepare(value,110)
+            return ' '.join(piece['text'].split()) if piece else '—'
+        rows.append(str(msg.get('at',''))[:10]+' · '+excerpt(msg.get('task')))
+        for target in msg.get('targets',[]):
+            if target.get('reply'):
+                rows.append('  '+target['agent']+' · '+excerpt(target['reply']))
+    return '\n'.join(rows) or '이 구간에 대화가 없습니다.'
