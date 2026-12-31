@@ -85,13 +85,14 @@ def show(app):
  if old and old.winfo_exists():old.lift();return
  w=app.installer=popup(app.root,'설치 및 진단','600x650');w.minsize(560,620)
  label(w,'구성 요소 설치 및 진단',21,True).pack(anchor='w',padx=24,pady=(21,5))
- label(w,'누락된 도구만 선택합니다. Gemini CLI는 Node.js와 npm이 필요합니다.',13,fg=GRAY).pack(anchor='w',padx=24,pady=6)
+ label(w,'개인용 Google은 Antigravity CLI를 사용합니다. Gemini CLI는 기업용입니다.',13,fg=GRAY).pack(anchor='w',padx=24,pady=6)
+ button(w,'Google 개인 계정 · Antigravity CLI 공식 설치 안내',login_center.fast156.google_help,size=12).pack()
  box=frame(w);box.pack(fill='x',padx=22)
- values={};labels={};checks={}
+ values={};labels={};checks={};missing=set()
  for n in NAMES:
   row=frame(box);row.pack(fill='x',pady=4)
   values[n]=tk.BooleanVar(w)
-  checks[n]=tk.Checkbutton(row,text=n,variable=values[n],bg='white',anchor='w');checks[n].pack(side='left')
+  checks[n]=tk.Checkbutton(row,text='Gemini CLI (기업용 선택)' if n=='Gemini CLI' else n,variable=values[n],bg='white',anchor='w');checks[n].pack(side='left')
   labels[n]=label(row,'확인 중',12);labels[n].pack(side='right')
  status=label(w,'',13,True);status.pack(pady=(12,6))
  bar=ttk.Progressbar(w,mode='determinate');bar.pack(fill='x',padx=24)
@@ -129,7 +130,10 @@ def show(app):
    if k=='step':
     n,t,i=x;labels[n].config(text=t);bar['value']=i;status.config(text=n+'  '+t+' (%d/%d)'%(i,bar['maximum']))
    elif k=='probe':
-    n,ok,v,i=x;values[n].set(not ok)
+    n,ok,v,i=x
+    if ok:missing.discard(n)
+    else:missing.add(n)
+    values[n].set(not ok and n!='Gemini CLI')
     if i:bar['value']=i
     if i or ok or not labels[n]['text'].startswith('미완료'):labels[n].config(text=('준비됨 · ' if ok else '')+v)
     labels[n].config(fg='#08775c' if ok else '#ad4939')
@@ -137,8 +141,8 @@ def show(app):
    else:
     app.installing=False
     for b in controls:b.config(state='normal')
-    for n,b in checks.items():b.config(state='normal' if values[n].get() else 'disabled')
-    status.config(text='진단 완료 · 미준비 %d개'%sum(v.get() for v in values.values()))
+    for n,b in checks.items():b.config(state='normal' if n in missing else 'disabled')
+    status.config(text='진단 완료 · 미준비 %d개'%len(missing))
   w.after(150,tick)
  def begin():
   names=[n for n in NAMES if values[n].get()]

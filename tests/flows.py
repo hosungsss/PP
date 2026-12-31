@@ -346,7 +346,7 @@ else:
  print(json.dumps(dict(type='result',status='success')))
 """)
   exe.chmod(0o700)
-  with patch('sessions.locate',return_value=exe),patch('gemini_agent.context',return_value=([str(exe)],dict(PATH=os.environ['PATH']))),patch('gemini_agent.state',return_value='configured'):
+  with patch('browser155._google',True),patch('browser155._stamp',(1,)),patch('browser155.legacy_stamp',return_value=(1,)),patch('browser155._until',time.monotonic()+30),patch('sessions.locate',return_value=exe),patch('gemini_agent.context',return_value=([str(exe)],dict(PATH=os.environ['PATH']))),patch('gemini_agent.state',return_value='configured'):
    app.config('AI 연결',a);root.update()
    click(app.dialog,'로그인 CLI 자동 응답 켜기')
    assert app.prefs[a]

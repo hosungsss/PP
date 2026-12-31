@@ -256,7 +256,7 @@ class Auto:
                     rec.update(state='자동 응답 중단 · '+error[1:],stage=None)
                     self.status.set(error[1:])
                 elif error:
-                    retry=rec['tries']<4 and not error.startswith('#')
+                    retry=stage=='post' and rec['tries']<4 and not error.startswith('#')
                     error=error.removeprefix('#')
                     rec.update(state=('재시도 대기' if retry else '실패 · 확인 필요'),due=timestamp()+5*2**(rec['tries']-1))
                     if not retry:rec.update(stage='failed',failed=stage)
@@ -272,5 +272,5 @@ class Auto:
             self.job(work,finish,key=key)
         if pending and time.monotonic()>=self.nextscan:
             self.nextscan=time.monotonic()+self.delay
-            self.delay=min(20,self.delay*2)
+            self.delay=min(10,self.delay*2)
             self.scan(True)

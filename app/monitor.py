@@ -11,14 +11,19 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'1.6.0','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'2.3.0','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
         result['tools'][name]='준비' if ok else '설치·경로 확인'
-    for name in NAMES:
-        try:result['login'][name]=login_center.check(name)[1]
-        except Exception:result['login'][name]='인증 상태 확인 실패'
+    try:result['tools']['Antigravity CLI']='감지' if login_center.fast156.agy() else '미감지'
+    except Exception:result['tools']['Antigravity CLI']='감지 실패'
+    from concurrent.futures import ThreadPoolExecutor
+    def status(name):
+        try:return login_center.check(name)[1]
+        except Exception:return '인증 상태 확인 실패'
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        result['login']=dict(zip(NAMES,pool.map(status,NAMES)))
     result['storage']='교환 폴더 미설정'
     if route:
         try:
@@ -31,6 +36,7 @@ def check(route):
 def stats(app):
     rows={n:dict(wait=0,failed=0,last=0,seconds=None,test='미시험') for n in NAMES}
     d=app.v.d
+    trials={}
     for uid,s in d['sent'].items():
         if s['state'].endswith('취소') or s['peer'] not in rows:continue
         row=rows[s['peer']]
@@ -40,28 +46,87 @@ def stats(app):
         if not x and timestamp()-s['at']<86400:
             row['failed' if s.get('stage')=='failed' or '중단' in s['state'] else 'wait']+=1
         if s.get('test') and app.h.get('last_test',{}).get(s['peer'])==uid:
+            trials[s['peer']]=s['at']
             row['test']=('일치' if x.get('reply','').strip()==s['test'] else '불일치') if x else (
                 '만료' if timestamp()-s['at']>=86400 else '중단' if '중단' in s['state'] else '실패' if s.get('stage')=='failed' else '대기')
             if s.get('plain'):row['test']+=' · 미인증'
+    import heapq
+    recent={n:[] for n in NAMES}
+    latest={}
+    for row in rows.values():row.update(directCompleted=0,directSuccess=0,connectSamples=0,connectSum=0,failureTypes={},interrupted=0)
     for room in getattr(app,'rooms',[]):
         for m in room['list']:
             for t in m['targets']:
                 if not t.get('web') or t['agent'] not in rows:continue
                 row=rows[t['agent']]
-                if 'elapsed155' in t and t.get('reply'):
-                    try:received=int(datetime.fromisoformat(t['time']).timestamp())
-                    except (KeyError,ValueError):received=0
-                    if received>row['last']:row.update(last=received,seconds=t['elapsed155'])
+                if 'elapsed155' in t and t.get('reply') and isinstance(t.get('time'),str):
+                    if t['time']>latest.get(t['agent'],('' ,))[0]:latest[t['agent']]=(t['time'],t['elapsed155'])
                 if not t.get('reply'):row['wait' if t['id'] in getattr(app,'previews',{}) else 'failed']+=1
                 if t.get('trial154'):
-                    row['test']=('일치' if t['reply'].strip()==t['trial154'] else '불일치') if t.get('reply') else ('대기' if t['id'] in getattr(app,'previews',{}) else '중단')
+                    try:at=datetime.fromisoformat(m.get('at') or t.get('time') or '').timestamp()
+                    except (ValueError,TypeError,OSError,OverflowError):at=0
+                    if at>=trials.get(t['agent'],0):
+                        trials[t['agent']]=at
+                        row['test']=('일치' if t['reply'].strip()==t['trial154'] else '불일치') if t.get('reply') else ('대기' if t['id'] in getattr(app,'previews',{}) else '중단')
+                if not (t.get('reply') or t.get('failure')):
+                    if t['id'] in getattr(app,'previews',{}):continue
+                    row['interrupted']+=1
+                row['directCompleted']+=1
+                if t.get('reply'):
+                    row['directSuccess']+=1
+                    if 'connect163' in t:
+                        row['connectSum']+=t['connect163']
+                        row['connectSamples']+=1
+                    if 'first170' in t:
+                        heap=recent[t['agent']]
+                        pair=(t.get('time',''),str(t['id']),t['first170'],t.get('elapsed155',-1))
+                        if len(heap)<100:heapq.heappush(heap,pair)
+                        else:heapq.heappushpop(heap,pair)
+                else:
+                    reason=str(t.get('failure','세션 중단'))
+                    kind=next((k for k in ('시간 초과','세션 중단','인증','로그인','모델','강도','중지','실행 파일') if k in reason),'기타')
+                    kinds=row['failureTypes']
+                    kinds[kind]=kinds.get(kind,0)+1
+    for name,row in rows.items():
+        count=row['directCompleted']
+        samples=row['connectSamples']
+        total=row.pop('connectSum')
+        if name in latest:
+            stamp,elapsed=latest[name]
+            try:received=int(datetime.fromisoformat(stamp).timestamp())
+            except (ValueError,OverflowError,OSError):received=0
+            if received>row['last']:row.update(last=received,seconds=elapsed)
+        values=sorted(v for _,_,v,_ in recent[name])
+        ends=sorted(e for _,_,_,e in recent[name] if e>=0)
+        tails=sorted(max(0,round(e-v,2)) for _,_,v,e in recent[name] if e>=0)
+        row.update(completedSamples=len(ends),completedP95=ends[(95*len(ends)-1)//100] if ends else None,
+                   tailP50=tails[(len(tails)-1)//2] if tails else None)
+        row.update(successPct=round(row['directSuccess']*100/count,1) if count else None,
+                   connectFirstMeanSec=round(total/samples,2) if samples else None,
+                   firstSamples=len(values),firstP50=values[(len(values)-1)//2] if values else None,
+                   firstP95=values[(95*len(values)-1)//100] if values else None)
+        active=[int(time.monotonic()-start) for agent,start in list(getattr(app,'active190',{}).values()) if agent==name]
+        row['activeSec']=max(active,default=None)
+        row['activeCount']=len(active)
+        h=login_center.health().get(name,{})
+        row['recheck']=h.get('state')=='lost' or bool(h.get('lastVerified') and time.time()-h['lastVerified']>300)
     return rows
 
-def trial(app,name,w):
+def batch(app,w):
+    if app.busy or app.installing or app.h.get('paused120'):return mb.showinfo('시험 보류','진행 중인 작업과 자동 처리 상태를 확인하세요.',parent=w)
+    if not mb.askyesno('5개 AI 왕복 시험','각 AI의 전송 내용을 차례로 확인합니다. 승인한 질문은 즉시 전송되며 이미 시작한 시험은 취소되지 않습니다.',parent=w):return
+    for name in NAMES:
+        if not w.winfo_exists():break
+        try:trial(app,name,w,batch_mode=True)
+        except Exception:mb.showwarning('시험 오류',name+' 기록과 연결 상태를 확인하세요. 자동 재전송하지 않습니다.',parent=w)
+
+
+def trial(app,name,w,batch_mode=False):
     d=app.v.d
     def info(t):mb.showinfo('왕복 시험',t,parent=w)
-    if app.busy or app.installing or app.h.get('paused120'):return info('작업이 끝나고 자동 처리가 켜진 상태에서 시도하세요.')
-    for room in getattr(app,'rooms',[]):
+    if login_center.browser155.pending(name):return info('인증 완료 후 시험하세요.')
+    if (app.busy and not batch_mode) or app.installing or app.h.get('paused120'):return info('작업이 끝나고 자동 처리가 켜진 상태에서 시도하세요.')
+    for room in sorted(getattr(app,'rooms',[]),key=lambda r:r.get('direct')!=name):
         b=room.get('direct154',{}).get(name) or room.get('web153')
         if b and b.get('cli')==name:
             if not mb.askyesno('직접 연결 시험',name+'에 확인 질문 한 건을 전송합니다. 사용량이 차감될 수 있습니다. 계속할까요?',parent=w):return
@@ -76,20 +141,31 @@ def trial(app,name,w):
     if prev in d['sent'] and not d['sent'][prev]['state'].endswith('취소') and prev not in d['used'] and timestamp()-d['sent'][prev]['at']<86400:
         return info('기존 시험 요청이 남아 있습니다. 해당 대화의 회신 또는 복구 상태를 확인하세요.')
     from links import address
+    import copy
+    approved=copy.deepcopy(d['route'])
     note='GitHub 평문 · 커밋에 남으며 작성자 미인증' if plain else '암호화 · 등록된 응답 프로그램 호출'
     if not mb.askyesno('실제 질문 한 건 전송',name+' · '+note+'\n'+address(d['route'])+'\n무작위 확인 코드가 기록되며 서비스 사용량이 차감될 수 있습니다. 전송할까요?',parent=w):return
-    if app.h.get('paused120') or app.busy:return info('상태가 변경되었습니다. 다시 확인하세요.')
+    if d['route']!=approved or plain!=bool(name in mailbox9.SLUG and app.mail.get(name)) or app.h.get('last_test',{}).get(name)!=prev:
+        return info('교환 경로나 시험 상태가 바뀌었습니다. 다시 확인하세요.')
+    if app.h.get('paused120') or app.installing or (app.busy and not batch_mode):return info('상태가 변경되었습니다. 다시 확인하세요.')
     code=secrets.token_hex(5).upper()
     r=dict(agent=name,id=new_id())
     m=dict(task='연결 시험입니다. 다음 코드만 그대로 답해 주세요. '+code,at=datetime.now().astimezone().isoformat(),targets=[r])
     ch=app.direct(name)
-    if plain:mailbox9.reserve(app.v,m,r)
-    else:app.reserve(m,r)
+    if plain:mailbox9.reserve(app.v,m,r,defer=True)
+    else:app.reserve(m,r,defer=True)
     if r['id'] not in d['sent']:return info('전송 예약 실패')
     d['sent'][r['id']]['test']=code
     app.h.setdefault('last_test',{})[name]=r['id']
     ch.d['list'].append(m)
-    app.save();ch.render();app.refresh()
+    try:app.save()
+    except Exception:
+        d['sent'].pop(r['id'],None)
+        ch.d['list'].remove(m)
+        if prev is None:app.h['last_test'].pop(name,None)
+        else:app.h['last_test'][name]=prev
+        return info('저장 실패 · 시험 예약을 취소했습니다.')
+    ch.render();app.refresh()
 
 def show(app):
     from desktop import popup,button,label,frame,GOLD
@@ -100,15 +176,15 @@ def show(app):
     label(w,'연결 진단실',22,True).pack(anchor='w',padx=22,pady=14)
     state=label(w,'로그인과 저장소 확인 중…',13)
     state.pack(anchor='w',padx=22)
-    cols=['AI','로그인 확인','대기 / 중단','최근 소요','마지막 시험']
+    cols=['AI','로그인 확인','대기 / 중단','최근 소요','첫 / 완료 P95(초)','마지막 시험']
     table=ttk.Treeview(w,columns=cols,show='headings',height=5,selectmode='browse')
-    for c,width in zip(cols,[78,245,92,90,136]):
+    for c,width in zip(cols,[70,190,85,78,140,110]):
         table.heading(c,text=c);table.column(c,width=width,anchor='center')
     for n in NAMES:table.insert('', 'end',iid=n,values=(n,'확인 중'))
     table.pack(fill='x',padx=20,pady=12);table.selection_set('GPT')
     detail=label(w,'',13,wraplength=680,justify='left')
     detail.pack(anchor='w',padx=22)
-    label(w,'최근 소요는 질문 예약부터 앱이 회신을 받을 때까지입니다. 코드 일치는 작성자나 무인 실행을 증명하지 않습니다.',12,wraplength=660,justify='left').pack(anchor='w',padx=22,pady=8)
+    label(w,'P95는 최근 직접 응답 최대 100건 기준입니다. 미리보기가 없으면 완료 시간을 사용합니다. 코드 일치는 작성자나 무인 실행을 증명하지 않습니다.',12,wraplength=660,justify='left').pack(anchor='w',padx=22,pady=8)
     q=queue.Queue();data={};running=False
     def refresh():
         nonlocal running
@@ -123,7 +199,7 @@ def show(app):
         if not data or running:return mb.showinfo('보고서','진단이 완료된 후 저장하세요.',parent=w)
         path=filedialog.asksaveasfilename(parent=w,defaultextension='.json',initialfile='PP-diagnostics.json')
         if path:
-            try:Path(path).write_text(json.dumps(dict(data,agents=stats(app)),ensure_ascii=False,indent=2),encoding='utf8')
+            try:Path(path).write_text(json.dumps(dict(data,agents=stats(app),sessions=login_center.health()),ensure_ascii=False,indent=2),encoding='utf8')
             except OSError:mb.showerror('저장 실패','저장 권한을 확인하세요.',parent=w)
     def run():
         if table.selection():trial(app,table.selection()[0],w)
@@ -134,6 +210,7 @@ def show(app):
     for t,f in [('전체 진단',refresh),('선택 AI 왕복 시험',run),('보고서 저장',export),('회신 확인',app.scan)]:
         button(top,t,f,GOLD if f==run else '#edf1f7').pack(side='left',padx=3)
     update=button(top,"버전 확인",versions,"#edf1f7");update.pack(side="left",padx=3)
+    button(w,'5개 AI 왕복 시험 · 대상별 승인',lambda:batch(app,w),'#edf1f7').pack(fill='x',padx=22)
     stop=button(w,'',pause,'#ffeadf');stop.pack(fill='x',padx=22,pady=6)
     label(w,'일시정지는 새 자동 전송과 자동 조회에 적용됩니다. 실행 중인 호출과 외부 예약 작업은 계속됩니다.',12,wraplength=680).pack()
     stream=tk.BooleanVar(w,value=bool(app.h.get('stream150')))
@@ -148,11 +225,26 @@ def show(app):
     ttk.Checkbutton(w,text='시작할 때 GitHub 정식 버전 조회 (설치는 직접 승인)',variable=enabled,command=toggle).pack()
     summary=label(w,'',12,True)
     summary.pack()
+    metrics=label(w,'',12,wraplength=690);metrics.pack()
     def paint():
         summary.config(text=delivery.health(app.v.d,timestamp()))
         stop.config(text='자동 처리 재개' if app.h.get('paused120') else '자동 처리 일시정지')
         for n,r in stats(app).items():
-            table.item(n,values=(n,data.get('login',{}).get(n,'확인 중'),f"{r['wait']} / {r['failed']}",'—' if r['seconds'] is None else str(r['seconds'])+'초',r['test']))
+            if n in table.selection():
+                pct=str(r['successPct'])+'%' if r['successPct'] is not None else '—'
+                delay=str(r['connectFirstMeanSec'])+'초' if r['connectSamples'] else '—'
+                reasons=', '.join(k+' '+str(v) for k,v in r['failureTypes'].items()) or '없음'
+                h=login_center.health().get(n,{})
+                sample=f"첫 응답 P50 / P95 {r['firstP50']} / {r['firstP95']}초 ({r['firstSamples']}건)" if r['firstSamples'] else '첫 응답 표본 없음'
+                if r['completedSamples']:
+                    sample+=f" · 완료 P95 {r['completedP95']}초 · 첫 표시 후 중앙값 {r['tailP50']}초"
+                recovery=f"인증 확인 복구 {h.get('recovered',0)}/{h.get('interruptions',0)}"
+                metrics.config(text=f"{n} 직접 응답 성공률 {pct} ({r['directSuccess']}/{r['directCompleted']}) · 연결부터 첫 답변 평균 {delay} · 실패 {reasons}\n{sample} · {recovery}")
+            times=f"{r['firstP95']} / {r['completedP95']}" if r['completedSamples'] else '—'
+            status=data.get('login',{}).get(n,'확인 중')
+            if r['recheck']:status='재확인 필요 · '+status
+            if r['activeSec'] is not None:times=f"진행 {r['activeCount']}건 · {r['activeSec']}초"
+            table.item(n,values=(n,status,f"{r['wait']} / {r['failed']}",'—' if r['seconds'] is None else str(r['seconds'])+'초',times,r['test']))
     def tick():
         nonlocal running
         if not q.empty():

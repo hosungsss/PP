@@ -9,6 +9,11 @@ _generation={}
 
 
 def agy():
+    # Windows installers update PATH only for future processes.
+    if os.name=='nt':
+        local=Path(os.environ.get('LOCALAPPDATA') or Path.home()/'AppData/Local')
+        installed=local/'agy/bin/agy.exe'
+        if installed.is_absolute() and installed.is_file():return installed.resolve()
     p=shutil.which('agy.exe' if os.name=='nt' else 'agy')
     if p and Path(p).is_file():return Path(p).resolve()
     for root in (Path.home()/'.local/bin',Path.home()/'.antigravity/antigravity/bin'):
@@ -80,11 +85,54 @@ def consume(name,b):
     return bool(t['ok'] and time.monotonic()-t['time']<12 and t['sig']==signature(name,b))
 
 
+def google_levels(p,model,env):
+    import reason160
+    if not model or not reason160.valid('Gemini',model):return ('auto',)
+    try:
+        r=command(p,['--model',model,'-p','/effort','--output-format','json'],env)
+        if r.returncode or len(r.stdout)>262144:return ('auto',)
+        def available(data,depth=0):
+            if depth>5:return []
+            if isinstance(data,str):
+                try:return available(json.loads(data),depth+1)
+                except ValueError:
+                    m=re.search(r'(?im)^(?:available|supported)(?: effort)?(?: levels| tiers| efforts)?\s*:\s*([^\n]+)',data)
+                    return re.findall(r'\b[a-z]+\b',m[1].lower()) if m else []
+            if not isinstance(data,dict):return []
+            if data.get('adjustable') is False or data.get('isAdjustable') is False:return []
+            for key,value in data.items():
+                key=key.lower().replace('_','')
+                if re.fullmatch(r'(available|supported)(effort)?(levels|tiers|efforts|options)?',key):
+                    if isinstance(value,list):
+                        return [str(v.get('level',v.get('value','')) if isinstance(v,dict) else v).lower() for v in value]
+                    if isinstance(value,str):return re.findall(r'\b[a-z]+\b',value.lower())
+            for key in ('effort','response','result','data','reasoningEffort'):
+                if key in data:
+                    levels=available(data[key],depth+1)
+                    if levels:return levels
+            return []
+        values=available(r.stdout.decode('utf8'))
+        return tuple(x for x in reason160.LEVELS if x=='auto' or x in values)
+    except (OSError,ValueError,subprocess.TimeoutExpired,RecursionError):return ('auto',)
+
+
 def google_run(binding,text,env,tmp,preview):
     import live153
     p=Path(binding['path'])
     if p!=agy() or not re.fullmatch(r'gemini-[a-z0-9.-]+',binding['model156']):
         raise LinkError('Google 웹 로그인을 다시 연결하세요.')
+    import sessions,browser155
+    try:status=command(p,['login','--status'],env)
+    except (OSError,subprocess.TimeoutExpired) as e:raise sessions.AuthRequired('Google 인증 확인 실패 · 로그인 상태를 확인하세요.') from e
+    if status.returncode:raise sessions.AuthRequired('Google 로그인 만료 · 다시 인증하세요.')
+    try:models=google_models(p)
+    except (LinkError,OSError,subprocess.TimeoutExpired) as e:raise sessions.AuthRequired('Gemini 모델 목록 조회 실패 · 로그인 및 연결을 확인하세요.') from e
+    if binding['model156'] not in models:
+        raise sessions.AuthRequired('현재 사용할 수 없는 모델입니다. 웹 로그인에서 다시 연결하세요.')
+    level=binding.get('_level','auto')
+    if level!='auto' and level not in google_levels(p,binding['model156'],env):
+        raise sessions.AuthRequired('지원 강도를 확인하지 못했습니다. 추론 설정에서 자동을 선택하세요.')
+    if browser155.pending('Gemini'):raise sessions.AuthRequired('Google 인증 중 · 다시 전송하세요.')
     settings={'toolPermission':'strict','allowNonWorkspaceAccess':False,'agentMode':''}
     args=[str(p),'--model',binding['model156'],'--settings',json.dumps(settings),
           '--disable-slash-commands','--input-format','stream-json','--output-format','stream-json']
@@ -108,4 +156,4 @@ def busy(ch,name):
 
 def google_help():
     import login_center
-    login_center.open_site('https://antigravity.google/docs/cli/')
+    login_center.open_site('https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli')

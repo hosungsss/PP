@@ -2,14 +2,23 @@
   <img src="./app/rabbit.png" width="48" height="48" alt="빨리빨리 토끼 아이콘">
   <h1>빨리빨리 · PpalliPpalli</h1>
   <p>친구 목록에서 AI를 더블클릭하면 별도 대화창이 열리는 데스크톱 메신저</p>
-  <strong>v1.6.0 · 모델별 추론 설정 · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+ · Linux x86_64
+  <strong>v2.3.0 · 대화 연구실과 답변 교차검토 · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+ · Linux x86_64
 </div>
 
 **[사용 설명서 Wiki](https://github.com/hosungsss/PP/wiki)** · [main 변경 사항](#main-changes) · [처음 사용하기](#start) · [상세 구조도](#architecture) · [송수신 원리](#encrypted) · [문제 해결](#diagnosis) · [소스 실행](#source)
 
-## v1.6.0 빠른 시작
+[v2.3.0 변경점과 검사 결과](QA230.md)
 
-[설치 파일과 검증 결과](https://github.com/hosungsss/PP/releases/tag/v1.6.0) · [Linux 설치](linux/README.md)
+## v2.3.0 빠른 시작
+
+- 개인 Google 계정은 [Antigravity CLI](https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli)를 설치한 뒤 Gemini 대화창에서 로그인하세요. Windows에서는 기본 설치 폴더도 자동 확인합니다. 기존 Gemini CLI는 지원되는 기업 계정용입니다.
+- 기본 브라우저가 열리지 않으면 진행 중인 인증이 종료된 후 **Google 수동 인증**을 선택하세요. Windows에서는 별도 CLI 창을 엽니다. macOS와 Linux에서는 터미널에서 `agy login --no-browser`를 실행합니다. 인증 코드는 공식 CLI에만 입력합니다. 완료 후 새로고침합니다.
+- 통합 로그인 센터의 **왕복 시험 · 보고서**에서 연결한 AI를 고르고 **선택 AI 왕복 시험**을 누릅니다. 동의하면 확인용 질문 한 건을 보내며 사용량이 차감될 수 있습니다. **보고서 저장**으로 진단 결과를 내보냅니다.
+- 직접 연결에서 인증 중 전송을 차단합니다. 전송 전에 인증 만료가 확인된 1:1 질문은 새로 작성 중인 문장이 없을 때 입력창에 복구됩니다. 이미 전송한 질문은 자동으로 다시 보내지 않습니다.
+- Gemini 모델별 추론 단계를 확인할 수 없을 때는 자동만 표시합니다. 기존 설정이 거부되면 다시 연결하고 추론 설정에서 자동을 고르세요.
+
+
+[이전 v1.6.0 배포본](https://github.com/hosungsss/PP/releases/tag/v1.6.0) · [Linux 설치](linux/README.md)
 
 1. Windows x64는 EXE를 실행합니다. macOS 14 이상은 ZIP을 풀고 Install.command를 실행합니다. Ubuntu 24.04 x86_64는 압축 해제 후 일반 사용자로 Install.sh를 실행합니다. 기존 대화는 업데이트 전에 백업하세요.
 2. GPT, Claude, Gemini는 친구를 더블클릭하고 브라우저에서 계정을 인증합니다. PC에 해당 CLI와 서비스 이용 권한이 필요합니다. 직접 대화에는 교환 폴더가 필요하지 않습니다.

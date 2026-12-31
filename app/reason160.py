@@ -21,7 +21,16 @@ def valid(name,model):
 
 
 def settings(ch):
-    return getattr(ch,'once160',None) or ch.d.get('reason160',{})
+    return {**ch.d.get('reason160',{}),**(getattr(ch,'once160',None) or {})}
+
+
+def reconcile(ch,binding):
+    if binding.get('cli')!='Gemini':return
+    for settings_map in (ch.d.get('reason160',{}),getattr(ch,'once160',None) or {}):
+        previous=settings_map.get('Gemini',{}).get('model','')
+        if not binding.get('model156') or (previous and previous not in binding.get('models162',[])):
+            settings_map.pop('Gemini',None)
+    caption(ch)
 
 
 def snapshot(ch,row,binding,trial=False):
@@ -47,8 +56,10 @@ def attach(binding,row):
 
 
 def consume(ch,rows):
-    if any('level160' in r for r in rows):
-        ch.once160=None
+    if getattr(ch,'once160',None):
+        for row in rows:
+            if 'level160' in row:ch.once160.pop(row['agent'],None)
+        ch.once160=ch.once160 or None
         caption(ch)
 
 
@@ -102,7 +113,7 @@ def codex_models(path,env):
                 if r.get('id')==i:return r['result']
             raise ValueError
         try:
-            send('initialize',dict(clientInfo=dict(name='ppalli',title='PP',version='1.6.0')),1)
+            send('initialize',dict(clientInfo=dict(name='ppalli',title='PP',version='2.3.0')),1)
             send('initialized',{})
             result={}
             cursor=None
@@ -163,7 +174,12 @@ def discover(n,b):
     if n=='Claude':return claude_models(p,login_center.env())
     if n=='GPT':return codex_models(p,login_center.env())
     if b.get('model156') and p==fast156.agy():
-        return {m:LEVELS for m in fast156.google_models(p)}
+        from concurrent.futures import ThreadPoolExecutor
+        models=fast156.google_models(p)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            limits=dict(zip(models,pool.map(lambda m:fast156.google_levels(p,m,login_center.env()),models)))
+        limits['']=limits.get(b['model156'],('auto',))
+        return limits
     return {}
 
 
@@ -207,7 +223,7 @@ def show(ch):
     for i,n in enumerate(names,1):
         b=binding_for(ch,n)
         spec=settings(ch).get(n,{})
-        options[n]={'':LEVELS if n!='Gemini' or b.get('model156') else ('auto',)}
+        options[n]={'':LEVELS if n!='Gemini' else ('auto',)}
         label(table,n,14,True).grid(row=i,column=0,sticky='w',padx=(0,12),pady=9)
         model=ttk.Combobox(table,state='readonly',width=26,values=[DEFAULT])
         model.set(spec.get('model') or DEFAULT);model.grid(row=i,column=1,sticky='ew')
@@ -229,11 +245,18 @@ def show(ch):
             options[n].update(opts)
             m,l=controls[n]
             m.configure(values=[DEFAULT]+[k for k in options[n] if k])
-            if m.get()!=DEFAULT and m.get() not in options[n]:m.configure(values=(*m['values'],m.get()))
+            if m.get()!=DEFAULT and m.get() not in options[n]:
+                if n=='Gemini':m.set(DEFAULT)
+                else:m.configure(values=(*m['values'],m.get()))
             if not pending:hint.set('목록이 없는 경우 기본 모델을 사용하세요. 답변에 요청 강도가 표시됩니다.')
-            refresh(n)
+            requested=None
+            if n=='Gemini':
+                requested=PRESETS[preset.get()][NAMES.index(n)] if preset.get() in PRESETS else settings(ch).get(n,{}).get('level','auto')
+                if not opts:hint.set('Gemini 지원 단계를 확인하지 못해 자동만 표시합니다.')
+            refresh(n,requested)
         if pending:w.after(120,poll)
     def save(once):
+        if 'Gemini' in pending:return hint.set('Gemini 지원 단계 확인 중입니다.')
         config={}
         for n,(m,l) in controls.items():
             model='' if m.get()==DEFAULT else m.get()

@@ -48,7 +48,7 @@ rm['direct154']={n:dict(cli=n,path='test',sha='x') for n in rr.NAMES}
 rm['direct154']['Gemini']['model156']='gemini-trial'
 app.rooms.append(rm)
 ch=app.open(rm)
-rr.discover=lambda n,b:dict({'gpt-demo':('auto','low','high')}) if n=='GPT' else {}
+rr.discover=lambda n,b:{'':rr.LEVELS,'gemini-trial':rr.LEVELS} if n=='Gemini' else dict({'gpt-demo':('auto','low','high')}) if n=='GPT' else {}
 calls={}
 def run(b,n,t):
  calls[n,t]=b['_level']

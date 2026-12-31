@@ -47,6 +47,8 @@ def test_google_settings_alone_do_not_authorize(monkeypatch,tmp_path):
     import login_center as lc
     monkeypatch.setattr(lc.shutil,'which',lambda _: 'node')
     monkeypatch.setattr(lc.gemini_agent,'PROFILE',tmp_path)
+    monkeypatch.setattr(lc.gemini_agent,'CLI',tmp_path/'gemini.js')
+    lc.gemini_agent.CLI.touch()
     monkeypatch.setattr(lc.gemini_agent,'state',lambda:'configured')
     assert lc.check('Gemini')[0]=='wait'
     (tmp_path/'.gemini').mkdir()

@@ -48,6 +48,9 @@ with patch.object(c,'probe',lambda n:(n in ready,'test')),patch.object(c,'instal
  c.show(app);wait()
  win=app.installer
  def click(t):next(w for w in win.winfo_children() if isinstance(w,tk.Button) and w['text']==t).invoke()
+ enterprise=next(child for box in win.winfo_children() for row in box.winfo_children() for child in row.winfo_children() if isinstance(child,tk.Checkbutton) and child['text'].startswith('Gemini CLI'))
+ assert not win.getboolean(win.getvar(enterprise['variable']))
+ enterprise.invoke()
  click('선택한 항목 일괄 설치');wait()
  assert calls==['Node.js','Claude Code','Claude Code','Gemini CLI'],calls
  click('다시 진단');wait()
