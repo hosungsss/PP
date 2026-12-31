@@ -54,10 +54,24 @@ def ask(text):
         policy.write_text(POLICY,encoding='utf8')
         args=cmd+['--admin-policy',str(policy),'--allowed-mcp-server-names','relay_none',
                   '--output-format','json','--prompt','Answer only the preceding user text. No tools, file access or commands. Answer in the language of the question.']
-        proc=subprocess.run(args,cwd=tmp,env=env,input=text.encode('utf8'),
-                            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=100,check=True)
+        from exchange import LinkError
+        try:
+            proc=subprocess.run(args,cwd=tmp,env=env,input=text.encode('utf8'),
+                                stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=100,check=False)
+        except subprocess.TimeoutExpired:
+            raise LinkError('Gemini 시간 초과 · 처리 여부 미확인, 자동 재전송 안 함') from None
+        if proc.returncode:
+            detail=(proc.stderr[-8192:]+proc.stdout[-8192:]).lower()
+            if any(x in detail for x in (b'429',b'quota',b'resource_exhausted')):
+                raise LinkError('Gemini 사용 한도 확인 · 잠시 후 다시 질문하세요.')
+            if any(x in detail for x in (b'401',b'oauth',b'login',b'unauthorized')):
+                raise LinkError('간편 연결에서 Google에 다시 로그인하세요.')
+            raise LinkError('Gemini 실행 실패 · 설치 및 진단에서 CLI를 확인하세요.')
         require(len(proc.stdout)<=2000000)
-        output=json.loads(proc.stdout)
+        try:
+            output=json.loads(proc.stdout)
+        except ValueError:
+            raise LinkError('Gemini 응답 형식 오류 · CLI 버전을 확인하세요.') from None
         require(not output.get('error') and output.get('stats',{}).get('tools',{}).get('totalCalls',0)==0)
         answer=output['response']
         return review_reply(answer)

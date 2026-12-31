@@ -1,4 +1,4 @@
-PpalliPpalli v1.5.1 Windows x64
+PpalliPpalli v1.5.2 Windows x64
 CPython 3.12.16 | python-build-standalone 20261215 | https://github.com/astral-sh/python-build-standalone
 See runtime/LICENSE.txt and runtime/Lib/site-packages/*dist-info for license information.
 
