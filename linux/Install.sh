@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 if [ "$(id -u)" = 0 ]; then echo '일반 사용자 계정으로 실행하세요.' >&2; exit 1; fi
 sha256sum -c --quiet SHA256SUMS
 python3.12 -I -c 'import tkinter,sqlite3,venv' || { echo 'Python 3.12, venv, Tk를 먼저 설치하세요.'; exit 1; }
-dest="$HOME/.local/share/PpalliPpalli-1.5.6"
+dest="$HOME/.local/share/PpalliPpalli-1.6.0"
 if [ -e "$dest" ]; then echo "기존 설치 폴더 확인 필요: $dest"; exit 1; fi
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/bin"
 mkdir "$dest"
@@ -17,16 +17,16 @@ python3.12 -I -m venv "$dest/.venv"
 cd "$dest"
 .venv/bin/python -B -E -s -c 'import desktop,storage,keyring.backends.SecretService,secretstorage,PIL,pypdf,mcp'
 chmod 700 Start.sh
-ln -s "$dest/Start.sh" "$HOME/.local/bin/ppallippalli-156"
+ln -s "$dest/Start.sh" "$HOME/.local/bin/ppallippalli-160"
 .venv/bin/python -I - <<'PY'
 from pathlib import Path
 p=Path.cwd()
 def escaped(s):
     return ''.join(('\\\\'+c if c in '"`$' else '\\\\\\\\' if c=='\\' else '%%' if c=='%' else c) for c in str(s))
-path=Path.home()/'.local/share/applications/ppallippalli-156.desktop'
+path=Path.home()/'.local/share/applications/ppallippalli-160.desktop'
 path.write_text(f"""[Desktop Entry]
 Type=Application
-Name=빨리빨리 1.5.6
+Name=빨리빨리 1.6.0
 Comment=AI Messenger
 Exec="{escaped(p/'Start.sh')}"
 Icon={p/'rabbit.png'}

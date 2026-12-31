@@ -54,10 +54,13 @@ def events(lines,name,preview):
 
 
 def run(args,msg,tmp,env,name,preview,out=None):
+    control=getattr(preview,'control',None)
+    if control and control.stopped:raise LinkError('사용자 중지')
     with subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,cwd=tmp,env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as proc:
         timer=threading.Timer(150,proc.kill)
         timer.start()
         try:
+            if control:control.register(proc)
             proc.stdin.write(msg)
             proc.stdin.close()
             result=events(iter(lambda:proc.stdout.readline(2000001),b''),name,preview)

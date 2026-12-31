@@ -1,5 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
-import premium,workbench,delivery,quick,webchat,fast156
+import premium,workbench,delivery,quick,webchat,fast156,reason160
 import mailbox9,login_center
 import tkinter as tk
 from ui import glyph,art,rounded,bubble as speech
@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.5.6');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.6.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -645,12 +645,20 @@ class Chat:
   toolbar=frame(w);toolbar.pack(fill='x',padx=10,pady=(0,4))
   self.quick_bar=button(toolbar,'웹 로그인',lambda:webchat.connect(self),'#eaf4ff','#15528b',12)
   if webchat.providers(self):
+   self.reason_button=button(toolbar,'추론 설정',lambda:reason160.show(self),'#e8ecf5',size=12)
+   self.reason_button.pack(side='right',padx=(4,0))
    def toggle():
+    if reason160.settings(self) and not mb.askyesno('추론 설정 초기화','개별 설정을 지우고 속도 우선으로 전환할까요?',parent=w):return
+    if reason160.settings(self):d['fast156']=False
+    d.pop('reason160',None)
+    self.once160=None
+    reason160.caption(self)
     d['fast156']=not d.get('fast156',True)
     app.save()
     speed.config(text='속도 우선' if d['fast156'] else '기본 추론')
-   speed=button(toolbar,'속도 우선' if d.get('fast156',True) else '기본 추론',toggle,GOLD,size=12)
+   self.speed_button=speed=button(toolbar,'속도 우선' if d.get('fast156',True) else '기본 추론',toggle,GOLD,size=12)
    speed.pack(side='right',padx=(5,0))
+   reason160.caption(self)
   self.quick_bar.pack(fill='x',expand=True)
   bottom=frame(w);bottom.pack(side='bottom',fill='x',padx=12,pady=10)
   row=frame(bottom);row.pack(side='bottom',fill='x')
@@ -877,7 +885,9 @@ class Chat:
     mailbox9.reserve(self.app.v,{'task':t},r,grace=5,defer=True)
    elif self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
     mailbox9.reserve(self.app.v,msg,r,grace=5,defer=True)
-   elif self.app.prefs.get(r['agent']):self.app.reserve(msg,r,auto_post=True,defer=True)
+   elif self.app.prefs.get(r['agent']):
+    self.app.reserve(msg,r,auto_post=True,defer=True)
+    if not r.get('blocked'):reason160.snapshot(self,r,self.app.adapters.get(r['agent']))
   self.input.delete('1.0','end');self.input.edit_reset()
   try:self.app.save()
   except Exception:
@@ -885,6 +895,7 @@ class Chat:
    self.input.insert('1.0',t)
    mb.showerror('저장 실패','자동 처리를 멈췄습니다. 질문을 복사한 후 앱을 다시 열고 전송 기록을 확인하세요.',parent=self.w)
    return 'break'
+  reason160.consume(self,msg['targets'])
   self.reset_search();self.app.refresh();return 'break'
  def copy(self,t):
   try:screen(t)
@@ -968,6 +979,8 @@ class Chat:
     elif rec and r.get('reply'):
      received=self.app.v.d['used'].get(uid,{}).get('received')
      if received:state+=f" · 수신까지 {max(0,received-rec['at'])}초"
+    if 'level160' in r:
+     state+=' · '+(r.get('model160') or '기본 모델')+' · 요청 '+reason160.LABEL.get(r['level160'],'자동')
     if r.get('time'):
      try:state+='   '+datetime.fromisoformat(r['time']).astimezone().strftime('%H:%M')
      except (TypeError,ValueError):pass
@@ -1003,6 +1016,7 @@ class Chat:
      action('인용',lambda x=r:self.input.insert('insert','['+x['agent']+'] '+x['reply']+'\n'))
     elif r.get('web'):
      if uid in getattr(self.app,'previews',{}):
+      if uid in getattr(self.app,'stops160',{}):action('응답 중지',lambda u=uid:reason160.cancel(self,u))
       live=label(p,'답변 기다리는 중…',14,wraplength=max(200,self.w.winfo_width()-75),justify='left')
       live.pack(anchor='w',padx=16,pady=6)
       def update_live(k=uid,item=live):
@@ -1016,6 +1030,8 @@ class Chat:
       action('이 AI만 재질문',lambda n=a,t=m['task']:webchat.retry(self,n,t))
       action('진단',lambda:__import__('monitor').show(self.app))
       action('질문 복사',lambda x=m:self.copy(x['task']))
+    elif uid in getattr(self.app,'stops160',{}):
+     action('응답 중지',lambda u=uid:reason160.cancel(self,u))
     elif not rec:
      if a in connectors.CLIENTS or a in LOCAL:action('간편 연결',lambda:quick.show(self))
      action('질문 복사',lambda x=m:self.copy(x['task']))
