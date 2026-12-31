@@ -74,9 +74,10 @@ def test_adapter_answer_masks_high_risk_and_keeps_contacts(tmp_path, device_stor
         return secure.review_reply('답변: 담당자 help@example.com · 주민 900101-1234567')
 
     monkeypatch.setattr(sessions, 'run', fake_run)
-    automatic.answer(tmp_path, spec, '피클', uid, {'cli': '피클'}, digest(request))
+    fast=automatic.answer(tmp_path, spec, '피클', uid, {'cli': '피클'}, digest(request))
     assert seen['text'] == '오늘 일정 알려 줘'
     outbox = me.items['outbox'][uid]
+    assert fast==outbox
     reply = unpack(owner, outbox, uid, '피클', digest(request))
     assert 'help@example.com' in reply and '900101-1234567' not in reply and '[가림]' in reply
     assert reply.flags['high'] == ['RESIDENT_ID'] and reply.flags['caution'] == ['EMAIL']

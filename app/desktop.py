@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.5.4');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.5.5');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -268,7 +268,7 @@ class App(Auto):
   threading.Thread(target=run,daemon=True).start()
   return True
  def tick(self):
-  self.root.after(300,self.tick)
+  self.root.after(80 if getattr(self,'previews',{}) else 220,self.tick)
   while not self.done.empty():
    key,ok,result,error=self.done.get();self.locks.release(key)
    if getattr(self,'unlock_url',None):self.unlock_url();self.unlock_url=None
@@ -293,14 +293,20 @@ class App(Auto):
   if self.tray:self.tray.close()
   if hasattr(self.v,'close'):self.v.close()
   self.root.destroy()
- def scan(self,silent=False):
-  if self.locks.busy(('scan',)):return
+ def scan(self,silent=False,channel=None):
+  key=('mail155',) if channel=='mail' else ('scan',)
+  if channel and self.locks.busy(key):return
   self.silent=silent
   ids=[r['id'] for d in self.rooms for m in d['list'] for r in m['targets'] if not r.get('reply') and r['id'] in self.v.d['sent'] and r['id'] not in self.v.d['used'] and timestamp()-self.v.d['sent'][r['id']]['at']<86400]
   ids=[u for u in ids if not self.v.d['sent'][u]['state'].endswith('취소') and self.v.d['sent'][u].get('stage')!='post']
   if not ids:
    if not silent:mb.showinfo('회신 확인','기록 후 대기 중인 요청이 없습니다.')
    return
+  if not channel:
+   if any(self.v.d['sent'][u].get('plain') for u in ids):self.scan(True,'mail')
+   if self.locks.busy(key):return
+  ids=[u for u in ids if bool(self.v.d['sent'][u].get('plain'))==(channel=='mail')]
+  if not ids:return
   from types import SimpleNamespace
   import copy
   d=self.v.d
@@ -324,16 +330,16 @@ class App(Auto):
    return items
   def accept(items):
    if d['route']!=snap.d['route']:return
-   self.scan_cursor=cursor
-   d['mail_checks']=snap.d.get('mail_checks',{})
+   if channel=='mail':d['mail_checks']=snap.d.get('mail_checks',{})
+   else:self.scan_cursor=cursor
    if snap.d.get('mail_errors'):self.status.set('일부 회신 조회 실패 · 자동 재확인 대기')
    if snap.d.get('invalid_mail'):self.status.set('회신 보류 · 질문 변경 또는 답변 형식을 확인하세요.')
-   d["scan_deferred"]=snap.d.get("scan_deferred",{})
+   if not channel:d["scan_deferred"]=snap.d.get("scan_deferred",{})
    for x in items:
     if not delivery.accept(d,snap.d,x,timestamp()):continue
     self.h.setdefault('receipt',{})[x['agent']]=time.strftime('%m/%d %H:%M')
    self.apply_replies()
-  self.job(load,accept,key=('scan',))
+  self.job(load,accept,key=key)
  def apply_replies(self):
   count=0;completed=0;masked=0
   for d in self.rooms:
@@ -567,8 +573,8 @@ class App(Auto):
     button(panel,'1   '+client+' 키 등록',lambda:self.pair(a,w),'#eff1f4').pack(fill='x',padx=20,pady=4)
     button(panel,'2   MCP 설정 적용',lambda:self.link(a,w),'#eff1f4').pack(fill='x',padx=20,pady=4)
     if a=='Gemini':
-     text(panel,'Node.js 22 또는 24 설치 후 Google 로그인 → /quit → 자동 응답 켜기')
-     button(panel,'Gemini CLI 설치 · Google 로그인',lambda:login_center.start('Gemini') if os.name!='nt' else os.startfile(str(BASE/'GeminiSetup.cmd')),'#eff1f4').pack(fill='x',padx=20)
+     text(panel,'Google 계정은 기본 브라우저에서 인증하세요. 채팅방의 바로 대화는 교환 폴더 없이 동작합니다.')
+     button(panel,'Gemini CLI 설치 · Google 로그인',lambda:login_center.show(self),'#eff1f4').pack(fill='x',padx=20)
    else:
     text(panel,'수동 전달',True)
     text(panel,'① '+a+' 앱에서 사용할 계정에 로그인하세요.\n\n② 빨리빨리에서 친구를 더블클릭하고 질문을 작성해 요청을 누르세요.\n\n③ 질문 복사를 승인한 후 '+a+' 대화창에 붙여넣고 전송하세요.\n\n④ 답변을 복사해 빨리빨리의 회신 입력에 붙여넣으세요. 수동 회신은 미인증으로 표시됩니다.\n\n앱 계정이나 API 키를 저장하지 않습니다.')
@@ -947,6 +953,12 @@ class Chat:
     if rec and not r.get('reply') and state=='기록 완료':
      state='전송됨 · '+('응답 연결 필요' if a in LOCAL and not rec.get('provider') else '회신 대기')
     if rec and rec.get('plain') and not r.get('reply'):state='GitHub 평문 · '+('예약 회신 대기' if rec['state']=='기록 완료' else rec['state'])
+    if 'elapsed155' in r:
+     if 'first155' in r:state+=f" · 첫 수신 {r['first155']:.1f}초"
+     state+=f" · {'완료' if r.get('reply') else '중단'} {r['elapsed155']:.1f}초"
+    elif rec and r.get('reply'):
+     received=self.app.v.d['used'].get(uid,{}).get('received')
+     if received:state+=f" · 수신까지 {max(0,received-rec['at'])}초"
     if r.get('time'):
      try:state+='   '+datetime.fromisoformat(r['time']).astimezone().strftime('%H:%M')
      except (TypeError,ValueError):pass
@@ -957,6 +969,8 @@ class Chat:
      from secure import warnings_text
      warn=r['warn']
      label(p,'⚠  '+warnings_text(warn),11,True,'#b02136' if (warn.get('high') or warn.get('review')) else '#8a5a00').pack(anchor='w',padx=15)
+    if r.get('web') and uid in getattr(self.app,'previews',{}):
+     self.timers.append((tag,tag['text'],{'at':int(datetime.fromisoformat(m['at']).timestamp()),'state':'응답 중'},uid))
     if rec and not r.get('reply') and (rec.get('stage') in ('post','adapter') or rec['state']=='기록 완료'):
      self.timers.append((tag,tag['text'],rec,uid))
     line=frame(p)
@@ -986,7 +1000,7 @@ class Chat:
        if k not in self.app.previews:return
        t=self.app.previews[k]
        if t and t!=item['text']:item.config(text=t)
-       item.after(180,update_live)
+       item.after(85,update_live)
       update_live()
      else:
       action('웹 로그인',lambda:webchat.connect(self))

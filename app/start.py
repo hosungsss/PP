@@ -24,7 +24,7 @@ def main():
         v=storage.open_owner(path) if who=='Owner' else Vault(path,new=who if new else None)
         require(v.d['name']==who)
         if who=='Owner' and not a.menu:
-            print('빨리빨리 1.5.4 · 메신저 실행 중입니다. 이 창을 열어 두세요.',flush=True)
+            print('빨리빨리 1.5.5 · 메신저 실행 중입니다. 이 창을 열어 두세요.',flush=True)
             return launch(v)
         timer=threading.Timer(300,lambda:os._exit(1))
         timer.daemon=True

@@ -249,3 +249,27 @@ def test_reserve_event_boundary(monkeypatch, defer):
     app.reserve(dict(task="질문"), dict(id=uid, agent="Peer"), defer=defer)
     assert app.v.d["sent"][uid]["stage"] == "post"
     assert events == ([] if defer else [("queued", uid)])
+
+
+@pytest.mark.parametrize('tamper',[True,False])
+def test_signed_fast_result_without_scanning(tmp_path,device_store,tamper):
+    owner=secure.Vault(tmp_path/'Owner.vault',new='Owner')
+    peer=secure.Vault(tmp_path/'GPT.vault',new='GPT')
+    owner.trust(peer.public())
+    peer.trust(owner.public())
+    uid=new_id()
+    parent=secure.digest('request')
+    packet=secure.envelope(peer,'Owner',uid,'fast reply',parent)
+    if tamper:packet['sig']='invalid'
+    records={uid:make_record('GPT',timestamp(),hash=parent,stage='adapter',provider='sha')}
+    rooms=[{'list':[{'targets':[dict(agent='GPT',id=uid)]}]}]
+    auto=FakeAuto(ROUTE,records,rooms,{'GPT':True},{'GPT':dict(sha='sha')})
+    auto.v=owner
+    owner.d.update(route=ROUTE,sent=records)
+    delivered=[]
+    auto.apply_replies=lambda:delivered.append(uid)
+    auto.pump()
+    auto.jobs[0][2](packet)
+    assert auto.scans==0
+    if tamper:assert not delivered and uid not in owner.d['used']
+    else:assert delivered==[uid] and owner.d['used'][uid]['reply']=='fast reply'

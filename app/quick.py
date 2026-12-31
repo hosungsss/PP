@@ -48,8 +48,8 @@ def banner(ch):
         return '연결 확인 필요  ·  받을 AI 다시 선택  ›'
     if len(chosen)>3:
         plain=sum(mode(ch.app,ch.d,a)=='mail' for a in chosen)
-        return f'자동 전달 {len(chosen)-plain}명 · 평문 예약 {plain}명  |  대상 변경  ›'
-    return '보낼 곳   ' + ' · '.join(a+(' (평문)' if mode(ch.app,ch.d,a)=='mail' else '') for a in chosen)+'  ›'
+        return f'교환 폴더 {len(chosen)-plain}명 · 평문 {plain}명  |  바로 대화로 전환  ›'
+    return '교환 폴더 사용 · 바로 대화로 전환  ›' if any(n in CLI for n in chosen) else '보낼 곳   ' + ' · '.join(a+(' (평문)' if mode(ch.app,ch.d,a)=='mail' else '') for a in chosen)+'  ›'
 
 
 def pair(app, name):
@@ -121,7 +121,7 @@ def show(ch):
             chosen[name].set(True)
             checks.pop(name,None)
             states[name].set('로그인 후 다시 확인하세요')
-            w.after(3000,lambda:probe(name))
+            w.after(1000,lambda:probe(name))
         except Exception:note.set('설치 및 진단에서 해당 도구를 먼저 설치하세요.')
 
     def guide(name):
@@ -221,7 +221,7 @@ def hub(ch):
     w=ch.hub154=popup(ch.w,'웹 로그인과 응답 확인','580x620')
     w.transient(ch.w)
     label(w,'이번 방에서 답변받을 AI',18,True).pack(anchor='w',padx=20,pady=(16,5))
-    label(w,'선택한 AI에 현재 질문만 보냅니다. GPT와 ChatGPT는 한 번만 호출합니다.',12,wraplength=530).pack(anchor='w',padx=20)
+    label(w,'GPT·Claude·Gemini는 웹 인증 후 바로 대화합니다. 현재 질문만 전송하며 ChatGPT는 GPT로 통합됩니다.',12,wraplength=530).pack(anchor='w',padx=20)
     draft=ch.input.get('1.0','end-1c')
     note=tk.StringVar(w,value='사용량이 차감될 수 있습니다. 이전 질문은 다시 보내지 않습니다.')
     label(w,'',12,textvariable=note,wraplength=530,fg='#185976').pack(pady=10)
@@ -260,7 +260,7 @@ def hub(ch):
             if n not in ready and left:
                 probe(n)
                 w.after(3500,lambda:again(left-1))
-        w.after(1800,lambda:again(50))
+        w.after(900,lambda:again(50))
     def copy(n):
         if not github:return note.set('먼저 비공개 GitHub를 연결하세요.')
         w.clipboard_clear()

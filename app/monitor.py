@@ -11,7 +11,7 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'1.5.4','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'1.5.5','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -48,6 +48,10 @@ def stats(app):
             for t in m['targets']:
                 if not t.get('web') or t['agent'] not in rows:continue
                 row=rows[t['agent']]
+                if 'elapsed155' in t and t.get('reply'):
+                    try:received=int(datetime.fromisoformat(t['time']).timestamp())
+                    except (KeyError,ValueError):received=0
+                    if received>row['last']:row.update(last=received,seconds=t['elapsed155'])
                 if not t.get('reply'):row['wait' if t['id'] in getattr(app,'previews',{}) else 'failed']+=1
                 if t.get('trial154'):
                     row['test']=('일치' if t['reply'].strip()==t['trial154'] else '불일치') if t.get('reply') else ('대기' if t['id'] in getattr(app,'previews',{}) else '중단')

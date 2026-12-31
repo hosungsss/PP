@@ -3,18 +3,20 @@ from pathlib import Path
 import time,os,json,sys,shutil,subprocess,threading,queue,tempfile
 import tkinter as tk
 from tkinter import messagebox as mb
-import sessions,gemini_agent
+import sessions,gemini_agent,browser155
 from exchange import LinkError,Exchange
 BASE=Path(__file__).resolve().parent
 WEB={'피클':'https://www.pickle.com/','뮤즈':'https://ai.meta.com/muse/'}
 INSTALL={'GPT':'https://developers.openai.com/codex/cli/','Claude':'https://code.claude.com/docs/en/setup','Gemini':'https://nodejs.org/'}
 NAMES={'피클':'Pickle','뮤즈':'Meta Muse','Gemini':'Gemini CLI','Claude':'Claude Code','GPT':'Codex CLI'}
 BUTTON={'피클':'피클 열기','뮤즈':'뮤즈 열기','Gemini':'Google 로그인','Claude':'Claude 로그인','GPT':'ChatGPT 로그인'}
-COLORS={'ok':'#08775c','wait':'#936014','err':'#bc3549','info':'#586880'}
+COLORS={"pending":"#346a94",'ok':'#08775c','wait':'#936014','err':'#bc3549','info':'#586880'}
 def env():
- keys='PATH HOME USERPROFILE SYSTEMROOT WINDIR COMSPEC PATHEXT TEMP TMP TMPDIR LOCALAPPDATA APPDATA PROGRAMDATA LANG LC_ALL USER USERNAME HOMEDRIVE HOMEPATH CODEX_HOME CLAUDE_CONFIG_DIR'.split()
+ keys='PATH HOME USERPROFILE SYSTEMROOT WINDIR COMSPEC PATHEXT TEMP TMP TMPDIR LOCALAPPDATA APPDATA PROGRAMDATA LANG LC_ALL USER USERNAME HOMEDRIVE HOMEPATH DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS CODEX_HOME CLAUDE_CONFIG_DIR'.split()
  return {k:os.environ[k] for k in keys if k in os.environ}
 def check(a):
+ state=browser155.status(a)
+ if state:return state
  if a=='Gemini':
   if not shutil.which('node'):return 'wait','Node.js 설치 필요'
   state=gemini_agent.state()
@@ -40,32 +42,10 @@ def open_site(url):
  elif sys.platform.startswith('linux'):subprocess.Popen(['xdg-open',url])
  else:os.startfile(url)
 def start(a):
- if sys.platform.startswith('linux') and a not in WEB:
-  terminal=shutil.which('x-terminal-emulator') or shutil.which('xterm')
-  if not terminal:raise LinkError('x-terminal-emulator 또는 xterm 설치가 필요합니다.')
-  if a=='Gemini':
-   if not gemini_agent.CLI.is_file():raise LinkError('설치 및 진단에서 Gemini CLI를 설치하세요.')
-   args=[sys.executable,'-B',str(BASE/'gemini_agent.py'),'--login']
-  else:args=[str(sessions.locate(a))]+(['login'] if a=='GPT' else ['auth','login'])
-  subprocess.Popen([terminal,'-e',*args],cwd=Path.home())
-  return '터미널에서 로그인을 완료하세요.'
- if sys.platform=='darwin' and a not in WEB:
-  subprocess.Popen(['/usr/bin/open','-a','Terminal',str(BASE/(a+'.command'))])
-  return '터미널과 브라우저에서 계정 인증을 완료하세요.'
  if a in WEB:
   open_site(WEB[a])
   return '공식 사이트에서 앱을 열고 계정과 GitHub 예약을 확인하세요.'
- if a=='Gemini':
-  if not shutil.which('node') or not shutil.which('npm'):raise LinkError('Node.js와 npm 설치 후 앱을 다시 시작하세요.')
-  if not gemini_agent.CLI.is_file():
-   os.startfile(str(BASE/'GeminiSetup.cmd'))
-  else:
-   subprocess.Popen([str(BASE/'runtime'/'python.exe'),'-B','-E','-s','-X','utf8',str(BASE/'gemini_agent.py'),'--login'],env=env(),cwd=BASE,creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
-  return 'Sign in with Google 선택 → 브라우저 인증 → CLI에서 /quit 입력'
- p=sessions.locate(a)
- args=['login'] if a=='GPT' else ['auth','login']
- subprocess.Popen([str(p),*args],env=env(),cwd=Path.home(),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
- return '기본 브라우저에서 '+NAMES[a]+' 계정 인증을 마치세요.'
+ return browser155.start(a,env())
 def show(app):
  from desktop import frame,label,button,popup,GOLD,GRAY
  if app.dialog and app.dialog.winfo_exists():app.dialog.destroy()
@@ -101,9 +81,11 @@ def show(app):
     if not shutil.which('node') or not shutil.which('npm'):
      if mb.askyesno('설치 필요','Node.js 22 또는 24 및 npm이 필요합니다. 설치 페이지를 열까요?',parent=w):open_site(INSTALL[a])
      return
-    path='Gemini CLI · 최초 실행 시 npm으로 설치 후 Google 계정 인증'
+    if not gemini_agent.CLI.is_file():return __import__('components').show(app)
+    path='기본 브라우저 · Google 계정 인증'
    if not mb.askyesno('계정 로그인',path+'\n공식 로그인 절차를 시작할까요?',parent=w):return
   try:app.note.set(start(a));due[a]=0
+  except LinkError as e:app.note.set(str(e))
   except Exception:app.note.set('로그인 창을 열 수 없습니다. 설치와 실행 권한을 확인하세요.')
  def refresh():
   for k in (*NAMES,'repo'):due[k]=0
@@ -127,6 +109,7 @@ def show(app):
  def tick():
   while not result.empty():
    a,r=result.get();running.discard(a);states[a]=r
+   if r[0]=='pending':due[a]=time.monotonic()+.7
    clock.config(text=time.strftime('%H:%M:%S')+' 기준')
   now=time.monotonic()
   for a in (*NAMES,'repo'):
