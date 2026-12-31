@@ -39,9 +39,9 @@ def test_stream():
     with pytest.raises(ValueError):sessions.streamed_result(proc,counts.append)
 
 def test_updates():
-    for mac,linux,name in [(False,True,'PpalliPpalli-1.5.6-Linux-x86_64.tar.gz'),(True,False,'PpalliPpalli-1.5.6-macOS.zip'),(False,False,'PpalliPpalli-Setup-1.5.6-x64.exe')]:
+    for mac,linux,name in [(False,True,'PpalliPpalli-1.5.7-Linux-x86_64.tar.gz'),(True,False,'PpalliPpalli-1.5.7-macOS.zip'),(False,False,'PpalliPpalli-Setup-1.5.7-x64.exe')]:
         a=dict(id=1,name=name,size=1,digest='sha256:'+'0'*64)
-        r=dict(tag_name='v1.5.6',assets=[a])
+        r=dict(tag_name='v1.5.7',assets=[a])
         assert updater.select(r,mac,linux)==a
         with pytest.raises(ValueError):updater.select(dict(r,prerelease=True),mac,linux)
 

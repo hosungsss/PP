@@ -1,5 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
-import premium,workbench,delivery,quick,webchat
+import premium,workbench,delivery,quick,webchat,fast156
 import mailbox9,login_center
 import tkinter as tk
 from ui import glyph,art,rounded,bubble as speech
@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.5.5');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.5.6');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -268,7 +268,7 @@ class App(Auto):
   threading.Thread(target=run,daemon=True).start()
   return True
  def tick(self):
-  self.root.after(80 if getattr(self,'previews',{}) else 220,self.tick)
+  self.root.after(35 if getattr(self,'previews',{}) else 95,self.tick)
   while not self.done.empty():
    key,ok,result,error=self.done.get();self.locks.release(key)
    if getattr(self,'unlock_url',None):self.unlock_url();self.unlock_url=None
@@ -642,8 +642,16 @@ class Chat:
   button(head,'작업실',lambda:studio.show(self),GOLD).pack(side='right',padx=4)
   self.title=label(head,d['name'],16,True,anchor='w');self.title.pack(fill='x',pady=(11,0))
   self.sub=label(head,' · '.join(self.names),12,anchor='w');self.sub.pack(fill='x')
-  self.quick_bar=button(w,'웹 로그인',lambda:webchat.connect(self),'#eaf4ff','#15528b',12)
-  self.quick_bar.pack(fill='x',padx=10,pady=(0,4))
+  toolbar=frame(w);toolbar.pack(fill='x',padx=10,pady=(0,4))
+  self.quick_bar=button(toolbar,'웹 로그인',lambda:webchat.connect(self),'#eaf4ff','#15528b',12)
+  if webchat.providers(self):
+   def toggle():
+    d['fast156']=not d.get('fast156',True)
+    app.save()
+    speed.config(text='속도 우선' if d['fast156'] else '기본 추론')
+   speed=button(toolbar,'속도 우선' if d.get('fast156',True) else '기본 추론',toggle,GOLD,size=12)
+   speed.pack(side='right',padx=(5,0))
+  self.quick_bar.pack(fill='x',expand=True)
   bottom=frame(w);bottom.pack(side='bottom',fill='x',padx=12,pady=10)
   row=frame(bottom);row.pack(side='bottom',fill='x')
   glyph(row,'요청','send',self.send_now).pack(side='right',padx=4)
@@ -662,6 +670,7 @@ class Chat:
    if t.edit_modified():
     t.edit_modified(False)
     raw=t.get('1.0','end-1c');n=len(raw.strip())
+    if n:fast156.warm(self)
     self.meter.config(text=f'{n:,} / 10,000' if n else '',fg='#b02136' if n>10000 else GRAY)
     t.config(height=min(6,3+raw.count('\n')))
     if self.draft_id:w.after_cancel(self.draft_id)
@@ -1000,7 +1009,7 @@ class Chat:
        if k not in self.app.previews:return
        t=self.app.previews[k]
        if t and t!=item['text']:item.config(text=t)
-       item.after(85,update_live)
+       item.after(40,update_live)
       update_live()
      else:
       action('웹 로그인',lambda:webchat.connect(self))

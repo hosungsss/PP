@@ -3,7 +3,7 @@ from pathlib import Path
 import time,os,json,sys,shutil,subprocess,threading,queue,tempfile
 import tkinter as tk
 from tkinter import messagebox as mb
-import sessions,gemini_agent,browser155
+import sessions,gemini_agent,browser155,fast156
 from exchange import LinkError,Exchange
 BASE=Path(__file__).resolve().parent
 WEB={'피클':'https://www.pickle.com/','뮤즈':'https://ai.meta.com/muse/'}
@@ -18,6 +18,9 @@ def check(a):
  state=browser155.status(a)
  if state:return state
  if a=='Gemini':
+  if current:=fast156.agy():
+   result=fast156.command(current,['login','--status'],env())
+   return ('ok','Antigravity · Google 인증 확인') if result.returncode==0 else ('wait','Google 로그인 필요')
   if not shutil.which('node'):return 'wait','Node.js 설치 필요'
   state=gemini_agent.state()
   if state=='configured':
@@ -77,6 +80,7 @@ def show(app):
     except LinkError:
      if mb.askyesno('설치 필요',NAMES[a]+' 설치 안내 페이지를 열까요?',parent=w):open_site(INSTALL[a])
      return
+   elif fast156.agy():path='Google · Antigravity CLI'
    else:
     if not shutil.which('node') or not shutil.which('npm'):
      if mb.askyesno('설치 필요','Node.js 22 또는 24 및 npm이 필요합니다. 설치 페이지를 열까요?',parent=w):open_site(INSTALL[a])

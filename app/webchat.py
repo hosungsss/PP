@@ -1,7 +1,7 @@
 """Explicit single-provider direct chat via the user's official CLI session."""
 import queue, threading, time
 from tkinter import messagebox as mb
-import login_center, sessions, quick, browser155
+import login_center, sessions, quick, browser155, fast156
 from secure import screen, new_id, warn_block, review_reply
 from exchange import LinkError
 
@@ -25,6 +25,9 @@ def connect(ch):
     note.pack(pady=8)
     result=queue.Queue()
     buttons=[]
+    if 'Gemini' in providers(ch):
+        label(w,'개인 계정은 Antigravity CLI 설치 후 이 창에서 다시 연결하세요. 기존 Gemini CLI는 지원되는 기업 계정용입니다.',12,wraplength=420).pack(pady=5)
+        button(w,'Google 공식 설치 안내',fast156.google_help,size=12).pack()
     def start(name,installed=False):
         if ch.app.h.get('paused120'):return note.config(text='연결 진단실에서 자동 전달을 재개하세요.')
         if ch.app.installing:return note.config(text='설치가 끝나면 다시 시도하세요.')
@@ -36,6 +39,7 @@ def connect(ch):
                 code,hint=login_center.check(name)
                 binding=sessions.bind(name) if code in ('ok','info') else None
                 result.put((binding,hint,code))
+            except LinkError as err:result.put((None,str(err),'stop'))
             except Exception:result.put((None,'계정 확인 실패','err'))
         def probe():
             threading.Thread(target=check,daemon=True).start()
@@ -66,6 +70,8 @@ def connect(ch):
             try:binding,hint,code=result.get_nowait()
             except queue.Empty:return w.after(200,lambda:poll(opened))
             if not binding:
+                if code=='stop':return stop(hint)
+                if name=='Gemini' and hint.endswith('설치 필요'):return stop('개인용 Google 공식 설치 안내를 열어 Antigravity CLI를 설치하세요.')
                 if hint.endswith('설치 필요') and not opened and not installed:return install()
                 if '설치' in hint or '프로필' in hint:return stop(hint+' · 아래 설치 및 진단을 이용하세요.')
                 if time.monotonic()>until:return stop('인증 시간 만료 · 초안을 유지했습니다.')
@@ -116,9 +122,14 @@ def send(ch):
     if app.h.get('paused120') or not (bindings or mail):return connect(ch)
     if any(n not in providers(ch) or b.get('cli')!=n for n,b in bindings.items()):return connect(ch)
     if any(n not in ch.names or quick.mode(app,ch.d,n)!='mail' for n in mail):return connect(ch)
-    if any(app.locks.busy(('web',id(ch.d),n)) for n in providers(ch)):return mb.showinfo('답변 작성 중','답변 도착 후 보내 주세요. 초안은 유지됩니다.',parent=ch.w)
+
     text=ch.input.get('1.0','end-1c').strip()
     if not text:return
+    if any(fast156.busy(ch,n)>=2 for n in bindings):
+        return mb.showinfo('답변 작성 중','동일 AI에 두 건이 진행 중입니다. 초안은 유지됩니다.',parent=ch.w)
+    live=getattr(app,'previews',{})
+    if any(m['task']==text and any(r['id'] in live for r in m['targets']) for m in reversed(ch.d['list'])):
+        return mb.showinfo('중복 전송 방지','같은 질문의 답변을 기다리고 있습니다.',parent=ch.w)
     if any((browser155.status(n) or ('',))[0]=='pending' for n in bindings):return mb.showinfo('인증 중','웹 인증을 마친 후 다시 전송하세요. 초안은 유지됩니다.',parent=ch.w)
     if ch.d.get('pending_image'):return mb.showinfo('텍스트 전용','사진을 제거한 뒤 질문하세요.',parent=ch.w)
     try:
@@ -144,16 +155,17 @@ def send(ch):
         return mb.showerror('저장 실패','질문을 보내지 않았습니다.',parent=ch.w)
     previews=app.__dict__.setdefault('previews',{})
     for row in rows:previews[row['id']]=''
+    for row in rows:launch(ch,row,bindings[row['agent']],text,notify)
     ch.reset_search()
     app.refresh()
-    for row in rows:launch(ch,row,bindings[row['agent']],text,notify)
 
 
 def launch(ch,r,binding,text,notify):
     from desktop import now
     app=ch.app
     name,uid=r['agent'],r['id']
-    key=('web',id(ch.d),name)
+    key=('web',id(ch.d),name,uid)
+    fast=ch.d.get('fast156',True)
     previews=app.previews
     started=time.monotonic()
     first=[]
@@ -161,7 +173,7 @@ def launch(ch,r,binding,text,notify):
         if t and not first:first.append(round(time.monotonic()-started,2))
         previews[uid]=t
     def work():
-        try:return sessions.run(dict(binding,_preview=preview),name,text),None
+        try:return sessions.run(dict(binding,_preview=preview,_fast=fast),name,text),None
         except LinkError as e:return None,str(e)
         except FileNotFoundError:return None,'실행 파일을 찾지 못했습니다. 설치 및 진단을 확인하세요.'
         except ValueError:return None,'응답 형식 또는 질문 검사 실패 · CLI 버전을 확인하세요.'
@@ -178,7 +190,9 @@ def launch(ch,r,binding,text,notify):
             if warn_block(answer.flags):r['warn']=warn_block(answer.flags)
         try:app.save()
         except Exception:mb.showerror('저장 실패','채팅창에서 답변을 복사해 보관하세요.',parent=app.root)
-        app.repaint()
+        for window in list(app.windows.values()):
+            if window.d is ch.d and window.w.winfo_exists():window.render()
+        app.refresh()
         if not error:notify(app.sound)
     if not app.job(work,finish,key=key):return finish((None,'이미 작업 중입니다.'))
     app.status.set(name+' 답변 작성 중…')
@@ -187,7 +201,7 @@ def launch(ch,r,binding,text,notify):
 def one(ch,name,text,binding,trial=None):
     from desktop import now,notify
     app=ch.app
-    if app.h.get('paused120') or app.locks.busy(('web',id(ch.d),name)):
+    if app.h.get('paused120') or fast156.busy(ch,name):
         return mb.showinfo('전송 보류','자동 전달 상태와 진행 중인 질문을 확인하세요.',parent=ch.w)
     if not binding or binding.get('cli')!=name or name not in providers(ch):
         return mb.showinfo('연결 필요','웹 로그인에서 대상을 다시 선택하세요.',parent=ch.w)
