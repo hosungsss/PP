@@ -200,7 +200,7 @@ def test_gemini_ask_sends_prompt_stdin_and_screens_reply(monkeypatch):
 
     def fake_run(args, **kw):
         captured['stdin'] = kw['input'].decode('utf8')
-        return SimpleNamespace(stdout=json.dumps({'response': 'Gemini 답변 help@example.com', 'stats': {'tools': {'totalCalls': 0}}}).encode())
+        return SimpleNamespace(returncode=0,stdout=json.dumps({'response': 'Gemini 답변 help@example.com', 'stats': {'tools': {'totalCalls': 0}}}).encode())
 
     monkeypatch.setattr(gemini_agent, 'state', lambda: 'configured')
     monkeypatch.setattr(gemini_agent, 'context', lambda: (['node', 'gemini.js'], {}))
@@ -307,3 +307,14 @@ def test_mailbox_scan_isolates_per_request_connection_failure(tmp_path, device_s
     assert [x['id'] for x in items] == [ids[1]] and items[0]['reply'] == '답변 도착'
     assert owner.d['mail_errors'] == [ids[0]]
     assert ids[0] not in owner.d.get('invalid_mail', [])
+
+
+@pytest.mark.parametrize('detail,expected',[(b'429','한도'),(b'401','로그인'),(b'unknown','진단')])
+def test_gemini_diagnostics(monkeypatch,detail,expected):
+    from exchange import LinkError
+    monkeypatch.setattr(gemini_agent,'state',lambda:'configured')
+    monkeypatch.setattr(gemini_agent,'context',lambda:(['node','gemini.js'],{}))
+    monkeypatch.setattr(gemini_agent.subprocess,'run',lambda *a,**kw:SimpleNamespace(returncode=1,stderr=detail+b' PRIVATE',stdout=b''))
+    with pytest.raises(LinkError,match=expected) as err:
+        gemini_agent.ask('테스트')
+    assert 'PRIVATE' not in str(err.value)

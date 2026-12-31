@@ -1,5 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
-import premium,workbench,delivery
+import premium,workbench,delivery,quick
 import mailbox9,login_center,components
 import tkinter as tk
 from ui import glyph,art,rounded,bubble as speech
@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.5.1');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.5.2');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -505,17 +505,19 @@ class App(Auto):
      route=self.v.d['route']
      if not route or route['type']!='GitHub':return self.note.set('비공개 GitHub를 먼저 저장하세요.')
      on=not self.mail.get(a)
-     if on and not mb.askyesno('GitHub 평문 교환 동의',a+' 1:1 새 질문과 답변을 암호화하지 않고 '+address(route)+'에 저장합니다. 저장소 접근자와 자동화가 읽을 수 있고 커밋 기록에 남습니다. 답변 작성자는 인증되지 않습니다. 이 상대에 한해 켤까요?',parent=w):return
+     if on and not mb.askyesno('GitHub 평문 교환 동의',a+' 1:1 새 질문과 문맥 및 답변을 암호화하지 않고 '+address(route)+'에 저장합니다. 저장소 접근자와 자동화가 읽을 수 있고 커밋 기록에 남습니다. 답변 작성자는 인증되지 않습니다. 이 상대에 한해 켤까요?',parent=w):return
      if on and a not in self.v.d['peers']:self.pair(a,w)
      if on and a not in self.v.d['peers']:return
      self.mail[a]=on;self.prefs[a]=False
      if not on:
+      for room_data in self.rooms:
+       room_data['group_mail']=[n for n in room_data.get('group_mail',[]) if n!=a]
       for rec in self.v.d['sent'].values():
        if rec.get('plain') and rec['peer']==a and rec.get('stage'):
         rec.update(stage=None,state='평문 전송 취소');rec.pop('packet',None)
      self.save();self.repaint();display()
-     self.note.set('1:1 새 질문만 평문 자동 전송' if on else '평문 자동 전송 해제 · 기존 기록과 외부 예약은 남습니다.')
-    text(panel,'비공개 GitHub · 1:1 전용. 상대 앱에서 지시문을 한 번 등록하세요. 저장소 접근자는 두 폴더를 모두 읽을 수 있습니다.')
+     self.note.set('1:1 새 질문과 문맥 평문 자동 전송' if on else '평문 자동 전송 해제 · 기존 기록과 외부 예약은 남습니다.')
+    text(panel,'비공개 GitHub · 단체방은 방마다 별도 동의. 상대 앱에서 지시문을 한 번 등록하세요. 저장소 접근자는 두 폴더를 모두 읽을 수 있습니다.')
     button(panel,'예약 작업 지시문 복사',guide,'#eff1f4').pack(fill='x',padx=20,pady=3)
     button(panel,'GitHub 평문 교환 끄기' if self.mail.get(a) else 'GitHub 평문 교환 켜기',consent,GOLD).pack(fill='x',padx=20,pady=3)
     if self.mail.get(a):
@@ -629,10 +631,12 @@ class Chat:
   button(head,'작업실',lambda:studio.show(self),GOLD).pack(side='right',padx=4)
   self.title=label(head,d['name'],16,True,anchor='w');self.title.pack(fill='x',pady=(11,0))
   self.sub=label(head,' · '.join(self.names),12,anchor='w');self.sub.pack(fill='x')
+  self.quick_bar=button(w,'간편 연결',lambda:quick.show(self),'#eaf4ff','#15528b',12)
+  self.quick_bar.pack(fill='x',padx=10,pady=(0,4))
   bottom=frame(w);bottom.pack(side='bottom',fill='x',padx=12,pady=10)
   row=frame(bottom);row.pack(side='bottom',fill='x')
-  glyph(row,'요청','send',self.send).pack(side='right',padx=4)
-  glyph(row,'연결 방법','link',lambda:app.config('AI 연결',self.names[0] if self.names else None)).pack(side='left')
+  glyph(row,'요청','send',self.send_now).pack(side='right',padx=4)
+  glyph(row,'연결 방법','link',lambda:quick.show(self)).pack(side='left')
   glyph(row,'검색','search',self.search).pack(side='left')
   glyph(row,'☺','smile',self.emoji).pack(side='left')
   self.clip=button(row,'＋',lambda:workbench.clip(self),size=12)
@@ -656,9 +660,9 @@ class Chat:
   def enter(e):
    if e.state&1 or (self.d.get('safe_enter') and not e.state&4):
     t.insert('insert','\n');t.see('insert');return 'break'
-   return self.send()
+   return self.send_now()
   t.bind('<Return>',enter)
-  t.bind('<Control-Return>',lambda e:self.send())
+  t.bind('<Control-Return>',lambda e:self.send_now())
   if d.get('safe_enter'):cue.config(text='Ctrl + Enter로 전송')
   self.findbar=frame(w,'#f1f4fa')
   self.findtext=ttk.Entry(self.findbar)
@@ -812,24 +816,37 @@ class Chat:
   if q!=self.query:
    self.follow=True;self.anchor=None;self.render(q)
   return 'break'
+ def send_now(self):
+  if not self.input.get('1.0','end-1c').strip():return 'break'
+  if 'quick_targets' not in self.d and not self.d.get('classic152'):
+   if any(not quick.mode(self.app,self.d,a) for a in self.names) or self.app.h.get('paused120'):
+    quick.show(self)
+    return 'break'
+  return self.send()
  def send(self):
   t=self.input.get('1.0','end-1c').strip()
   if not t:return 'break'
   if len(t)>10000 or not self.names:
    mb.showwarning('요청','받는 친구와 1~10,000자의 메시지가 필요합니다.',parent=self.w);return 'break'
+  recipients=quick.targets(self)
+  if recipients is not None and (not recipients or len(recipients)!=len(self.d['quick_targets']) or self.app.h.get('paused120')):
+   quick.show(self)
+   return 'break'
   turns=int(self.app.h.get('context_turns',context.DEFAULT_TURNS))
   budget=int(self.app.h.get('context_budget',context.DEFAULT_BUDGET))
   agents=set(self.app.agents)|set(self.app.v.d['peers'])
   if self.d.get('no_history'):turns=0
   prior=self.d['list'][self.d.get('memory_start',0):]
   ctx=context.build(prior,t,turns=turns,budget=budget,agents=agents)
-  msg=dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in self.names])
+  msg=dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in (recipients or self.names)])
   if ctx:msg['context']=ctx
   if self.d.get('pending_image'):
    msg['image']=self.d.pop('pending_image');workbench.indicator(self)
   self.d['list'].append(msg)
   for r in msg['targets']:
-   if self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
+   if recipients and not self.d.get('direct') and quick.mode(self.app,self.d,r['agent'])=='mail':
+    mailbox9.reserve(self.app.v,{'task':t},r,grace=5,defer=True)
+   elif self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
     mailbox9.reserve(self.app.v,msg,r,grace=5,defer=True)
    elif self.app.prefs.get(r['agent']):self.app.reserve(msg,r,auto_post=True,defer=True)
   self.input.delete('1.0','end');self.input.edit_reset()
@@ -857,6 +874,7 @@ class Chat:
   if gemini_agent.state()!='configured':return self.app.config('AI 연결','Gemini')
   self.app.worker.start(dict(id=r['id']));self.app.status.set('Gemini 처리 중 · 승인 창을 확인하세요.')
  def render(self,q=None):
+  self.quick_bar.config(text=quick.banner(self))
   if q is not None:self.query=q
   q=self.query
   if not self.follow and not self.frozen and self.marks:
@@ -945,6 +963,7 @@ class Chat:
      action('답변 복사',lambda x=r:self.copy(x['reply']))
      action('인용',lambda x=r:self.input.insert('insert','['+x['agent']+'] '+x['reply']+'\n'))
     elif not rec:
+     if a in connectors.CLIENTS or a in LOCAL:action('간편 연결',lambda:quick.show(self))
      action('질문 복사',lambda x=m:self.copy(x['task']))
      action('회신 입력',lambda x=r:self.reply(x))
      if a in connectors.CLIENTS or a in self.app.v.d['peers']:action('교환 기록',lambda x=m,y=r:self.app.send(x,y,self))
@@ -955,9 +974,11 @@ class Chat:
     elif rec.get('stage')=='failed':
      action('재시도',lambda x=rec:self.app.retry(x))
     elif rec['state'].startswith('자동 응답 중단'):
-     action('연결 설정',lambda n=a:self.app.config('AI 연결',n))
+     action('다시 연결',lambda:quick.show(self))
+     if self.d.get('direct'):action('질문을 초안으로',lambda t=m['task']:self.input.insert('end',t))
     elif rec['state']=='기록 완료' and not rec.get('provider') and not rec.get('plain'):
      if a in LOCAL and not rec.get('provider'):
+      action('간편 연결',lambda:quick.show(self))
       action('질문 복사',lambda x=m:self.copy(x['task']))
       action('회신 입력',lambda x=r:self.reply(x))
      if a=='Gemini':action('Gemini 실행',lambda x=r:self.gem(x))
