@@ -47,10 +47,17 @@ def post(e,rec,uid):
  require(result['content']['path']==folder(rec['peer'])+uid+'.txt')
 def scan(e,d,ids):
  result=[];seen=d.setdefault('mail_checks',{})
- for uid in sorted(ids,key=lambda x:seen.get(x,0))[:8]:
+ from concurrent.futures import ThreadPoolExecutor
+ batch=sorted(ids,key=lambda x:(seen.get(x,0),-d['sent'][x].get('at',0)))[:8]
+ if not batch:return []
+ def fetch(uid):
+  try:return read(endpoint(e,d['sent'][uid],uid))
+  except Exception as err:return err
+ with ThreadPoolExecutor(max_workers=4) as pool:bodies=list(pool.map(fetch,batch))
+ for uid,body in zip(batch,bodies):
   rec=d['sent'][uid];seen[uid]=seen.get(uid,0)+1
   try:
-   body=read(endpoint(e,rec,uid))
+   if isinstance(body,Exception):raise body
    if not body:continue
    answer=split(body,rec)
    if not answer:continue

@@ -88,6 +88,7 @@ app.nextscan=0
 spin(2)
 rows=rm['list'][0]['targets']
 assert len(rows)==5 and all(r.get('reply') for r in rows),(rows,v.d['sent'])
+assert all(0<=r['first155']<=r['elapsed155'] for r in rows if r.get('web'))
 print('PASS 5 participants simulated replies via direct + git pump')
 ch.input.insert('1.0','second')
 ch.send_now()

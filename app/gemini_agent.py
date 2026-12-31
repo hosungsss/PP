@@ -41,9 +41,8 @@ def setup(mode):
         print('CLI',VERSION,'OK |',state())
         return
     require(mode=='--login')
-    print('Google 계정으로 로그인한 뒤 /quit 로 종료하세요. 이 창에서 질문을 입력할 필요는 없습니다.',flush=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(cmd,cwd=tmp,env=env,check=True)
+    import browser155
+    browser155.handoff('Gemini',cmd+['--acp'],env)
 
 def ask(text,preview=None):
     screen(text)

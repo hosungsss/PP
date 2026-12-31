@@ -1,7 +1,7 @@
 """Explicit single-provider direct chat via the user's official CLI session."""
 import queue, threading, time
 from tkinter import messagebox as mb
-import login_center, sessions, quick
+import login_center, sessions, quick, browser155
 from secure import screen, new_id, warn_block, review_reply
 from exchange import LinkError
 
@@ -35,8 +35,8 @@ def connect(ch):
             try:
                 code,hint=login_center.check(name)
                 binding=sessions.bind(name) if code in ('ok','info') else None
-                result.put((binding,hint))
-            except Exception:result.put((None,'계정 확인 실패'))
+                result.put((binding,hint,code))
+            except Exception:result.put((None,'계정 확인 실패','err'))
         def probe():
             threading.Thread(target=check,daemon=True).start()
         def stop(msg):
@@ -63,19 +63,20 @@ def connect(ch):
                 start(name,True)
             if not ch.app.job(work,done,key=('install',name)):done(False)
         def poll(opened=False):
-            try:binding,hint=result.get_nowait()
+            try:binding,hint,code=result.get_nowait()
             except queue.Empty:return w.after(200,lambda:poll(opened))
             if not binding:
                 if hint.endswith('설치 필요') and not opened and not installed:return install()
                 if '설치' in hint or '프로필' in hint:return stop(hint+' · 아래 설치 및 진단을 이용하세요.')
                 if time.monotonic()>until:return stop('인증 시간 만료 · 초안을 유지했습니다.')
-                if not opened:
+                if opened and code=='err':return stop(hint)
+                if not opened and code!='pending':
                     try:note.config(text=login_center.start(name)+' 완료 후 자동 연결됩니다.')
                     except Exception:return stop('로그인 실행 실패 · 설치 및 진단을 확인하세요.')
                 def again():
                     probe()
                     poll(True)
-                return w.after(2300,again)
+                return w.after(850,again)
             if ch.app.h.get('paused120') or not ch.w.winfo_viewable() or ch.input.get('1.0','end-1c')!=draft:
                 return stop('대화 상태가 바뀌어 전송하지 않았습니다. 창을 닫고 다시 시도하세요.')
             ch.d['web153']=binding
@@ -118,6 +119,7 @@ def send(ch):
     if any(app.locks.busy(('web',id(ch.d),n)) for n in providers(ch)):return mb.showinfo('답변 작성 중','답변 도착 후 보내 주세요. 초안은 유지됩니다.',parent=ch.w)
     text=ch.input.get('1.0','end-1c').strip()
     if not text:return
+    if any((browser155.status(n) or ('',))[0]=='pending' for n in bindings):return mb.showinfo('인증 중','웹 인증을 마친 후 다시 전송하세요. 초안은 유지됩니다.',parent=ch.w)
     if ch.d.get('pending_image'):return mb.showinfo('텍스트 전용','사진을 제거한 뒤 질문하세요.',parent=ch.w)
     try:
         if len(text)>10000:raise ValueError
@@ -153,8 +155,13 @@ def launch(ch,r,binding,text,notify):
     name,uid=r['agent'],r['id']
     key=('web',id(ch.d),name)
     previews=app.previews
+    started=time.monotonic()
+    first=[]
+    def preview(t):
+        if t and not first:first.append(round(time.monotonic()-started,2))
+        previews[uid]=t
     def work():
-        try:return sessions.run(dict(binding,_preview=lambda t:previews.update({uid:t})),name,text),None
+        try:return sessions.run(dict(binding,_preview=preview),name,text),None
         except LinkError as e:return None,str(e)
         except FileNotFoundError:return None,'실행 파일을 찾지 못했습니다. 설치 및 진단을 확인하세요.'
         except ValueError:return None,'응답 형식 또는 질문 검사 실패 · CLI 버전을 확인하세요.'
@@ -162,6 +169,8 @@ def launch(ch,r,binding,text,notify):
     def finish(out):
         previews.pop(uid,None)
         answer,error=out
+        r['elapsed155']=round(time.monotonic()-started,2)
+        if first:r['first155']=first[0]
         if error:r['failure']=error
         else:
             answer=review_reply(answer)

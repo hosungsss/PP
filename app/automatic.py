@@ -84,6 +84,7 @@ def answer(folder,spec,name,uid,binding,expected):
         put(e,'outbox',saved['packet'],check)
         a.d['used'][uid]={'written':True}
         a.event('adapter_written',uid)
+        return saved['packet']
 
 def diagnose(spec):
     def temporary(name):
@@ -206,7 +207,7 @@ class Auto:
                 try:
                     if rec.get('plain'):mailbox9.post(Exchange(spec),rec,uid)
                     elif stage=='post':put(Exchange(spec),'inbox',rec['packet'],rec['tries']>1)
-                    else:answer(self.v.path.parent,spec,name,uid,binding,rec['hash'])
+                    else:return answer(self.v.path.parent,spec,name,uid,binding,rec['hash']) or ''
                     return ''
                 except Exception as err:
                     code=pp_ops.classify(err)
@@ -215,13 +216,30 @@ class Auto:
                         return '!'+(pp_ops.HELP[code] if code=='auth' else str(err))
                     if code in ('full','auth'):return '#'+pp_ops.HELP[code]
                     return str(err) if code=='error' and isinstance(err,LinkError) else pp_ops.HELP[code]
-            def finish(error,rec=rec,r=r,stage=stage,uid=uid):
+            def finish(error,rec=rec,r=r,stage=stage,uid=uid,spec=spec):
                 self.live_counts.pop(uid,None)
                 if uid in self.v.d['used'] or rec.get('stage')!=stage:return
                 if timestamp()-rec['at']>=86400:
                     rec.update(state='만료',stage=None)
                     rec.pop('packet',None)
                     self.save();self.repaint();return
+                if isinstance(error,dict):
+                    if stage=='adapter' and spec==self.v.d['route'] and not rec.get('plain'):
+                        try:
+                            from secure import warn_block
+                            msg=unpack(self.v,error,uid,rec['peer'],rec['hash'])
+                            item=dict(id=uid,agent=rec['peer'],reply=str(msg),received=timestamp(),version=1)
+                            warning=warn_block(msg.flags)
+                            if warning:item['warn']=warning
+                        except Exception:pass
+                        else:
+                            self.v.d['used'][uid]=item
+                            rec.update(stage=None,state='회신 도착',due=0)
+                            self.h.setdefault('receipt',{})[rec['peer']]=time.strftime('%m/%d %H:%M')
+                            self.v.event('verified_reply',uid)
+                            self.apply_replies()
+                            return
+                    error=''
                 if error.startswith('!'):
                     rec.update(state='자동 응답 중단 · '+error[1:],stage=None)
                     self.status.set(error[1:])
@@ -235,12 +253,12 @@ class Auto:
                     rec.pop('packet',None)
                     r['sent']=True
                     rec.update(state='기록 완료',tries=0,due=0,stage='adapter' if stage=='post' and rec.get('provider') else None)
-                    self.delay=5;self.nextscan=time.monotonic()+(1 if stage=='adapter' else 5)
+                    self.delay=3;self.nextscan=min(self.nextscan,time.monotonic()+1)
                 self.v.event('sync_result',uid)
                 self.repaint()
             self.silent=True
             self.job(work,finish,key=key)
         if pending and time.monotonic()>=self.nextscan:
             self.nextscan=time.monotonic()+self.delay
-            self.delay=min(60,self.delay*2)
+            self.delay=min(20,self.delay*2)
             self.scan(True)

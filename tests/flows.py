@@ -158,19 +158,17 @@ with ExitStack() as ctx:
  print('PASS five login buttons, state refresh, settings')
  with patch.object(lc.sys,'platform','win32'),patch.object(lc.os,'startfile',create=True) as sf,patch.object(lc.sessions,'locate',return_value=home/'cli.exe'),patch.object(lc.subprocess,'Popen') as spawn,patch.object(lc.shutil,'which',return_value='/test/node'):
   for a in lc.WEB:lc.start(a);assert sf.call_args.args[0]==lc.WEB[a]
-  lc.start('GPT');assert spawn.call_args.args[0][1:]==['login']
-  lc.start('Claude');assert spawn.call_args.args[0][1:]==['auth','login']
-  with patch.object(lc.gemini_agent,'CLI',home/'missing'):
-   lc.start('Gemini');assert sf.call_args.args[0].endswith('GeminiSetup.cmd')
-  with patch.object(lc.gemini_agent,'CLI',v.path):
-   lc.start('Gemini');assert spawn.call_args.args[0][-1]=='--login'
+  with patch.object(lc.browser155,'start',return_value='browser') as handoff:
+   for agent in ('GPT','Claude','Gemini'):
+    lc.start(agent)
+    assert handoff.call_args.args[0]==agent
   with patch.object(lc.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=b'Logged in using ChatGPT')):
    assert lc.check('GPT')[0]=='ok'
   with patch.object(lc.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=b'{"loggedIn":true,"authMethod":"claude.ai"}')):
    assert lc.check('Claude')[0]=='ok'
   with patch.object(lc.subprocess,'run',return_value=SimpleNamespace(returncode=1,stdout=b'not logged in')):
    assert all(lc.check(x)[0]=='wait' for x in ['GPT','Claude'])
-  with patch.object(lc.gemini_agent,'state',return_value='configured'):assert lc.check('Gemini')[0]=='info'
+  with patch.object(lc.gemini_agent,'state',return_value='configured'),patch.object(lc.gemini_agent,'PROFILE',home/'missing'):assert lc.check('Gemini')[0]=='wait'
  print('PASS login commands, Google setup & relogin, status positive and negative')
  for name in ('설정','연결','알림'):
   click(root,name);assert app.dialog.winfo_exists()
@@ -186,7 +184,7 @@ with ExitStack() as ctx:
  app.config('AI 연결','Gemini')
  called=[]
  replace(os,'startfile',lambda p:called.append(Path(p).name))
- with patch.object(d.login_center,'start',lambda name:called.append(name)):click(app.dialog,'Gemini CLI 설치 · Google 로그인');assert called==(['GeminiSetup.cmd'] if os.name=='nt' else ['Gemini'])
+ with patch.object(d.login_center,'show',lambda app:called.append('center')):click(app.dialog,'Gemini CLI 설치 · Google 로그인');assert called==['center']
  print('PASS config, audio controls, preview callback, audit, encrypted backup, Gemini installer callback')
  app.config()
  auth=[]

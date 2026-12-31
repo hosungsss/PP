@@ -196,7 +196,9 @@ class Exchange:
         shard_days.update(self._shards.get('outbox') or ())
         for uid,ts in (at or {}).items():
             if uid in pending and isinstance(ts,int) and not isinstance(ts,bool):shard_days.update(adjacent_shards(ts))
-        for day in sorted(shard_days):
+        recent={day for uid,ts in (at or {}).items() if uid in pending and isinstance(ts,int) and not isinstance(ts,bool) for day in adjacent_shards(ts)}
+        for day in sorted(shard_days,key=lambda day:(day not in recent,day)):
+            if found>=pending:break
             try:
                 sub=gh_api(self.base+'outbox/'+day,missing=True)
             except LinkError:
