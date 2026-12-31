@@ -19,7 +19,15 @@ def events(lines,name,preview):
         if name=='GPT' and kind=='error' and str(obj.get('message','')).lower().startswith('reconnecting'):continue
         if kind in ('error','tool_use','tool_result','turn.failed'):
             raise LinkError(name+' 응답 중단 · 로그인과 사용량을 확인하세요.')
-        if name=='Gemini':
+        if name=='Antigravity':
+            if obj.get('event')=='step_update':
+                step=obj['step_update']
+                if step.get('step_type')=='agent_response':text+=step.get('text_delta','')
+            elif obj.get('event')=='result':
+                result=obj['result']
+                require(result['status']=='SUCCESS' and final is None)
+                final=result['response']
+        elif name=='Gemini':
             if kind=='message' and obj.get('role')=='assistant':
                 text+=obj['content']
             if kind=='result':
@@ -37,7 +45,7 @@ def events(lines,name,preview):
         elif kind=='item.completed' and obj['item'].get('type')=='agent_message':
             text=obj['item']['text']
         require(len(text)<=50000)
-        if text and time.monotonic()-last>=.15:
+        if text and time.monotonic()-last>=.05:
             last=time.monotonic()
             # Withhold the unfinished token so split credentials stay hidden.
             end=max(text.rfind(' '),text.rfind('\n'))

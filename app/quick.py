@@ -241,6 +241,7 @@ def hub(ch):
                 code,hint=login_center.check(n)
                 b=sessions.bind(n) if code in ('ok','info') else None
                 queue_out.put((n,hint,b))
+            except __import__('exchange').LinkError as err:queue_out.put((n,str(err),None))
             except Exception:queue_out.put((n,'도구 및 로그인 확인 필요',None))
         threading.Thread(target=work,daemon=True).start()
     def poll():
@@ -292,6 +293,8 @@ def hub(ch):
             except Exception:return 'GitHub 인증 실패 · 저장소 접근 권한을 확인하세요.'
         note.set('저장소를 확인합니다. 필요하면 브라우저에서 인증하세요.')
         app.job(verify,lambda s:note.set(s) if w.winfo_exists() else None,key=('repo154',))
+    if 'Gemini' in names:
+        button(w,'Google 개인 계정 · Antigravity 설치 안내',__import__('fast156').google_help,size=12).pack()
     if external:
         button(w,'GitHub 웹 인증 및 권한 확인' if github else '비공개 GitHub 연결',repository).pack()
         label(w,'피클·뮤즈는 각 서비스에서 GitHub 연결과 반복 작업 등록이 필요합니다. 로그인만으로 자동 회신되지 않습니다.',12,wraplength=510).pack(pady=6)

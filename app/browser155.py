@@ -59,8 +59,11 @@ def handoff(name,args,env):
                 if proc.poll() is None:proc.kill()
 
 def start(name,env):
-    import sessions,gemini_agent
-    if name=='Gemini':
+    import sessions,gemini_agent,fast156
+    fast156.invalidate(name)
+    current=fast156.agy() if name=='Gemini' else None
+    if current:args=[str(current),'login']
+    elif name=='Gemini':
         if not gemini_agent.CLI.is_file():raise LinkError('설치 및 진단에서 Gemini CLI를 설치하세요.')
         if gemini_agent.CONFIG.exists() and gemini_agent.state()!='configured':
             raise LinkError('기존 전용 Google 프로필 설정을 확인하세요.')
@@ -76,13 +79,13 @@ def start(name,env):
         global _google
         success=False
         try:
-            handoff(name,args,env)
+            handoff('Antigravity' if current else name,args,env)
             success=True
         except Exception:pass
         finally:
             with _lock:
                 _active.discard(name)
                 if not success:_failed.add(name)
-                if name=='Gemini':_google=success
+                if name=='Gemini':_google=success and not current
     threading.Thread(target=work,daemon=True).start()
     return '기본 브라우저에서 '+{'GPT':'ChatGPT','Claude':'Claude','Gemini':'Google'}[name]+' 인증을 완료하세요.'

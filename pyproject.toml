@@ -36,7 +36,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ppalli-desktop"
-version = "1.5.5"
+version = "1.5.6"
 requires-python = ">=3.12"
 dependencies = ["cryptography>=46", "PyNaCl>=1.6", "filelock>=3.20", "keyring>=25.6", "Pillow>=12", "pypdf>=6"]
 

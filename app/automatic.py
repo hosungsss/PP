@@ -189,7 +189,7 @@ class Auto:
             name=rec['peer']
             key=('peer',name)
             if self.locks.busy(key):continue
-            if len(self.locks)>=self.max_concurrent:break
+            if sum(not (isinstance(k,tuple) and k[:1]==('web',)) for k in self.locks.keys())>=self.max_concurrent:break
             if rec.get('plain') and not self.mail.get(name):
                 rec.update(stage=None,state='평문 전송 취소');rec.pop('packet',None);self.save();self.repaint();continue
             binding=self.adapters.get(name)

@@ -98,6 +98,26 @@ click(ch.web_window,'Claude 로그인 후 질문 보내기')
 spin(5)
 assert installed==['Claude Code'] and opened==['Claude']
 assert calls[-1]==('Claude','browser') and len(calls)==3
+ch=app.direct('GPT')
+modes=[]
+def staggered(b,n,t):
+ modes.append(b['_fast'])
+ if t=='slow':time.sleep(1.4)
+ return 'answer '+t
+quick.sessions.run=staggered
+ch.input.insert('1.0','slow')
+ch.send_now()
+spin(.1)
+click(ch.w,'속도 우선')
+ch.input.insert('1.0','short')
+ch.send_now()
+spin(.5)
+assert ch.d['list'][-1]['targets'][0]['reply']=='answer short'
+assert 'reply' not in ch.d['list'][-2]['targets'][0]
+spin(1.25)
+assert ch.d['list'][-2]['targets'][0]['reply']=='answer slow'
+assert modes==[True,False]
+print('PASS out-of-order completion, room speed toggle')
 assert not errors
 print('PASS targeted install, login polling, exactly once')
 print('PASS web direct, cancel, draft guard, live preview, final, second Enter')
