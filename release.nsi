@@ -4,8 +4,8 @@ SetCompressor zlib
 
 !include "MUI2.nsh"
 !include "x64.nsh"
-!define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\PpalliPpalli141"
-!define DIR "$LOCALAPPDATA\Programs\PpalliPpalli141"
+!define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\PpalliPpalli150"
+!define DIR "$LOCALAPPDATA\Programs\PpalliPpalli150"
 Name "빨리빨리 1.5.0 All-in-One Installer"
 OutFile "build\PpalliPpalli-Setup-1.5.0-x64.exe"
 InstallDir "${DIR}"
@@ -66,7 +66,7 @@ Section
  StrCmp $0 "0" passed
  fail:
  Call Cleanup
- MessageBox MB_ICONSTOP "설치 점검 실패 ($0). 자세한 내용과 아래 로그를 확인하세요.$\r$\n$TEMP\PpalliPpalli-141-check.log"
+ MessageBox MB_ICONSTOP "설치 점검 실패 ($0). 자세한 내용과 아래 로그를 확인하세요.$\r$\n$TEMP\PpalliPpalli-150-check.log"
  Abort
  passed:
  ClearErrors
