@@ -403,7 +403,7 @@ flowchart TD
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install Pillow==13.0.0 tkinterdnd2==0.7.0 pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp pywin32
+.\.venv\Scripts\python.exe -m pip install Pillow==13.0.0 tkinterdnd2==0.7.0 pypdf==7.2.0 cryptography PyNaCl filelock keyring mcp==1.30.0 pywin32
 .\.venv\Scripts\python.exe -B -E -s -X utf8 app\desktop.py
 ```
 
@@ -415,7 +415,7 @@ Apple Silicon과 Intel용입니다. Homebrew와 Python 3.12 환경을 준비하�
 brew install python@3.12 python-tk@3.12
 cd app
 python3.12 -m venv .venv
-.venv/bin/python -m pip install Pillow==13.0.0 tkinterdnd2==0.7.0 pypdf==6.21.4 cryptography PyNaCl filelock keyring mcp
+.venv/bin/python -m pip install Pillow==13.0.0 tkinterdnd2==0.7.0 pypdf==7.2.0 cryptography PyNaCl filelock keyring mcp==1.30.0
 ./Start.command
 ```
 
