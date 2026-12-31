@@ -1,3 +1,4 @@
+import pp_ops
 import os,sys
 if sys.platform=="darwin":
     # Finder-launched MCP clients may lack Homebrew in PATH.
@@ -56,6 +57,8 @@ def gh_api(endpoint,payload=None,missing=False):
     except subprocess.CalledProcessError as exc:
         err=exc.stderr or b''
         if missing and b'HTTP 404' in err:return []
+        if any(x in err.lower() for x in (b'storage quota',b'mailbox full',b'http 507')):raise LinkError('교환 폴더 용량 초과') from None
+        if any(x in err.lower() for x in (b'no such host',b'connection refused',b'network is unreachable',b'timed out')):raise LinkError('네트워크 연결 실패') from None
         if b'HTTP 403' in err:raise LinkError('GitHub 접근 권한이나 요청 한도를 확인하세요.') from None
         if b'HTTP 409' in err or b'HTTP 422' in err:raise LinkError('기록 충돌 또는 브랜치 보호 설정을 확인하세요. 기존 파일은 덮어쓰지 않습니다.') from None
         raise LinkError('GitHub 로그인과 저장소 주소, 접근 권한을 확인하세요.') from None
@@ -121,6 +124,8 @@ class Exchange:
     def rc(self,*args,data=None):
         return cmd('rclone',*self.config,'--drive-root-folder-id',self.spec['folder'],'--drive-skip-shortcuts',*args,data=data)
 
+
+    @pp_ops.measured("verify")
     def verify(self):
         """TTL-cached connection check. Failures invalidate the cache immediately."""
         key=_verify_key(self.spec)

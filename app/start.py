@@ -1,6 +1,6 @@
 import threading,sys,os,json,argparse
 from pathlib import Path
-from filelock import FileLock
+from filelock import FileLock,Timeout
 from secure import Vault, require, name_ok, dump, digest
 from exchange import Exchange,git_spec,drive_spec
 from desktop import run_app as launch
@@ -67,6 +67,8 @@ def main():
 if __name__=='__main__':
     try:main()
     except KeyboardInterrupt:pass
+    except Timeout:
+        sys.exit("이미 실행 중입니다. 기존 창을 닫고 다시 실행하세요.")
     except Exception as ex:
         print('접근 또는 설정 실패. Windows 키 저장소, 경로, 중복 실행을 확인하세요.',type(ex).__name__)
         sys.exit(1)

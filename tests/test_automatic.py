@@ -38,6 +38,7 @@ class FakeAuto(Auto):
         self.tray = None
         self.saves = 0
         self.jobs = []
+        self.live_counts = {}
         self.scans = 0
 
     def save(self):
@@ -204,3 +205,47 @@ def test_invoke_routes_cli_bindings_through_sessions(monkeypatch):
     result = invoke(binding, 'Claude', new_id(), '질문 본문')
     assert captured == dict(binding=binding, name='Claude', text='질문 본문')
     assert result == 'CLI 답변 a@b.com' and result.flags['caution'] == ['EMAIL']
+
+
+@pytest.mark.parametrize("reason,stage", [("로그인", "failed"), ("용량", "failed"), ("네트워크", "post")])
+def test_recovery(monkeypatch,reason,stage):
+    uid=new_id()
+    rec=make_record("Peer",timestamp())
+    app=FakeAuto(ROUTE,{uid:rec},[dict(list=[dict(targets=[dict(id=uid)])])],{"Peer":True})
+    def fail(*args):
+        raise automatic.LinkError(reason)
+    monkeypatch.setattr(automatic,"Exchange",fail)
+    app.pump()
+    _,work,finish=app.jobs[0]
+    finish(work())
+    assert rec["stage"]==stage and rec["tries"]==1 and rec["packet"]
+    assert app.status.value
+
+
+def test_late_worker_does_not_replace_received_reply():
+    uid = new_id()
+    rec = make_record("Peer", timestamp())
+    target = dict(id=uid)
+    app = FakeAuto(ROUTE, {uid: rec}, [dict(list=[dict(targets=[target])])], {"Peer": True})
+    app.pump()
+    _, _, finish = app.jobs[0]
+    app.live_counts[uid] = 7
+    app.v.d["used"][uid] = dict(reply="확인")
+    rec.update(state="회신 도착", stage=None)
+    finish("네트워크")
+    assert uid not in app.live_counts
+    assert rec["state"] == "회신 도착" and rec["stage"] is None
+    assert app.v.d["used"][uid]["reply"] == "확인"
+
+
+@pytest.mark.parametrize("defer", [True, False])
+def test_reserve_event_boundary(monkeypatch, defer):
+    app = FakeAuto(ROUTE, {}, [], {"Peer": True})
+    app.v.d["peers"] = {"Peer": {}}
+    events = []
+    app.v.event = lambda action, uid: events.append((action, uid))
+    monkeypatch.setattr(automatic, "envelope", lambda *args: {"data": "sample"})
+    uid = new_id()
+    app.reserve(dict(task="질문"), dict(id=uid, agent="Peer"), defer=defer)
+    assert app.v.d["sent"][uid]["stage"] == "post"
+    assert events == ([] if defer else [("queued", uid)])
