@@ -110,6 +110,7 @@ class Auto:
         self.adapters=self.h.setdefault('providers',{})
         self.locks=getattr(self,'locks',None) or KeyedLocks()
         self.max_concurrent=getattr(self,'max_concurrent',4)
+        self.live_counts={}
         self.nextscan=time.monotonic()+4
         self.delay=5
         self.tray=None
@@ -139,7 +140,7 @@ class Auto:
         recent=self.h.get('receipt',{}).get(name)
         if latest:return state.split(' · ')[0]+' · '+latest['state']
         return state+(' · 회신 '+recent if recent else '')
-    def reserve(self,m,r,*,auto_post=False):
+    def reserve(self,m,r,*,auto_post=False,defer=False):
         d=self.v.d
         uid,name=r['id'],r['agent']
         if uid in d['sent'] or uid in d['used'] or not d['route'] or name not in d['peers']:return
@@ -150,7 +151,7 @@ class Auto:
             return
         d['sent'][uid]=dict(peer=name,hash=digest(p),at=timestamp(),state='전송 대기',packet=p,auto_post=auto_post,stage='post',tries=0,due=timestamp()+5 if auto_post else 0,
             provider=self.adapters.get(name,{}).get('sha') if self.prefs.get(name) else None)
-        self.v.event('queued',uid)
+        if not defer:self.v.event('queued',uid)
     def pump(self):
         self.root.after(700,self.pump)
         if self.tray:
@@ -167,6 +168,7 @@ class Auto:
         pending=False
         for uid,r in active:
             rec=d['sent'][uid]
+            if self.locks.busy(('peer',rec['peer'])) and rec.get('stage') in ('post','adapter'):continue
             if rec['state'].endswith('취소'):continue
             if rec.get('stage')=='post' and rec.get('auto_post',bool(rec.get('provider'))) and not self.prefs.get(rec['peer']):
                 rec.update(stage=None,state='자동 전송 취소')
@@ -188,6 +190,8 @@ class Auto:
             binding=self.adapters.get(name)
             if stage=='adapter' and (not binding or binding['sha']!=rec['provider'] or not self.prefs.get(name)):
                 rec.update(state='연결 설정 변경 · 중단',stage=None);self.save();self.repaint();continue
+            if stage=='adapter' and name=='Claude' and binding.get('cli') and self.h.get('stream150'):
+                binding=dict(binding,_progress=lambda n,k=uid:self.live_counts.__setitem__(k,n))
             spec=d['route']
             rec['tries']+=1
             rec['state']='답변 처리 중' if stage=='adapter' else ('재전송 중' if rec['tries']>1 else '전송 중')
@@ -204,6 +208,12 @@ class Auto:
                     return str(err)
                 except Exception as err:return str(err) if isinstance(err,LinkError) else '연결 또는 응답 확인 필요'
             def finish(error,rec=rec,r=r,stage=stage,uid=uid):
+                self.live_counts.pop(uid,None)
+                if uid in self.v.d['used'] or rec.get('stage')!=stage:return
+                if timestamp()-rec['at']>=86400:
+                    rec.update(state='만료',stage=None)
+                    rec.pop('packet',None)
+                    self.save();self.repaint();return
                 if error.startswith('!'):
                     rec.update(state='자동 응답 중단 · '+error[1:],stage=None)
                     self.status.set(error[1:])

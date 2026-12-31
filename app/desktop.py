@@ -1,5 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
-import premium,workbench
+import premium,workbench,delivery
 import mailbox9,login_center,components
 import tkinter as tk
 from ui import glyph,art,rounded,bubble as speech
@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.4.1');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.5.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -128,7 +128,9 @@ class App(Auto):
   root.protocol('WM_DELETE_WINDOW',self.quit)
   self.last=time.monotonic()
   for evt in ('<KeyPress>','<ButtonPress>','<MouseWheel>'):root.bind_all(evt,lambda e:setattr(self,'last',time.monotonic()),add='+')
-  self.init_auto();self.refresh();self.apply_replies();root.after(150,self.tick)
+  self.init_auto()
+  if self.h.get('check_updates150'):root.after(8000,lambda:__import__('updater').notify_latest(self))
+  self.refresh();self.apply_replies();root.after(150,self.tick)
  @property
  def busy(self):return self.locks.busy()
  def save(self):
@@ -307,22 +309,23 @@ class App(Auto):
   data.update(sent={u:{k:x for k,x in d['sent'][u].items() if k!='packet'} for u in ids},
               used={},mail_checks={u:d.get('mail_checks',{}).get(u,0) for u in ids if d['sent'][u].get('plain')},
               scan_deferred=d.get('scan_deferred',{}))
+  normal,cursor=delivery.batch([u for u in ids if not d['sent'][u].get('plain')],getattr(self,'scan_cursor',0))
   public=self.v.public()
   snap=SimpleNamespace(d=copy.deepcopy(data),public=lambda:public,event=lambda *args:None)
   def load():
    e=Exchange(snap.d['route'],readonly=True)
-   normal=[u for u in ids if not snap.d['sent'][u].get('plain')]
    plain=[u for u in ids if snap.d['sent'][u].get('plain') and snap.d['sent'][u]['state']=='기록 완료']
-   items=dispatch(snap,e,'/scan',dict(ids=normal[-5000:])) if normal else []
+   items=dispatch(snap,e,'/scan',dict(ids=normal)) if normal else []
    return items+mailbox9.scan(e,snap.d,plain)
   def accept(items):
+   if d['route']!=snap.d['route']:return
+   self.scan_cursor=cursor
    d['mail_checks']=snap.d.get('mail_checks',{})
    if snap.d.get('mail_errors'):self.status.set('일부 회신 조회 실패 · 자동 재확인 대기')
    if snap.d.get('invalid_mail'):self.status.set('회신 보류 · 질문 변경 또는 답변 형식을 확인하세요.')
    d["scan_deferred"]=snap.d.get("scan_deferred",{})
    for x in items:
-    x['received']=timestamp()
-    d['used'][x['id']]=x
+    if not delivery.accept(d,snap.d,x,timestamp()):continue
     self.h.setdefault('receipt',{})[x['agent']]=time.strftime('%m/%d %H:%M')
    self.apply_replies()
   self.job(load,accept,key=('scan',))
@@ -348,7 +351,7 @@ class App(Auto):
   if not spec or name not in d['peers']:return self.config('AI 연결',name)
   if uid in d['sent'] or uid in d['used']:return
   if not mb.askyesno('전송 승인',name+' 전용으로 암호화하여 다음 위치에 기록할까요?\n'+address(spec)+('\n기본 브랜치에 암호화 파일이 커밋됩니다.' if spec['type']=='GitHub' else '')+'\n\n'+m['task'][:180],parent=ch.w):return
-  self.reserve(m,r)
+  self.reserve(m,r,defer=True)
   self.save();self.repaint()
  def resume(self,rec,ch):
   if self.busy or rec['state']!='연결 설정 변경 · 중단':return
@@ -774,6 +777,15 @@ class Chat:
    self.app.save();self.render()
    self.cue.config(text='Ctrl + Enter로 전송' if self.d['safe_enter'] else '메시지를 입력하세요')
   m.add_separator()
+  def memory():
+   self.d['no_history']=not self.d.get('no_history')
+   self.app.save();self.render()
+  def restart():
+   self.d['memory_start']=len(self.d['list'])
+   self.app.save();self.render()
+  m.add_command(label='이전 대화 포함하기' if self.d.get('no_history') else '이 방에서 이전 대화 제외',command=memory)
+  m.add_command(label='지금부터 새 문맥 시작',command=restart)
+  m.add_command(label='최근 50개 질문과 답변 요약 · 로컬',command=lambda:premium.reader(self,context.digest_note(self.d['list'][self.d.get('memory_start',0):])))
   m.add_command(label='이미지 미리보기',command=lambda:premium.preview(self))
   m.add_command(label='Enter로 전송하기' if self.d.get('safe_enter') else 'Ctrl + Enter로만 전송하기',command=toggle_enter)
   m.add_command(label='전체 검색 · 답변 비교',command=lambda:monitor.archive(self))
@@ -808,7 +820,9 @@ class Chat:
   turns=int(self.app.h.get('context_turns',context.DEFAULT_TURNS))
   budget=int(self.app.h.get('context_budget',context.DEFAULT_BUDGET))
   agents=set(self.app.agents)|set(self.app.v.d['peers'])
-  ctx=context.build(self.d['list'],t,turns=turns,budget=budget,agents=agents)
+  if self.d.get('no_history'):turns=0
+  prior=self.d['list'][self.d.get('memory_start',0):]
+  ctx=context.build(prior,t,turns=turns,budget=budget,agents=agents)
   msg=dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in self.names])
   if ctx:msg['context']=ctx
   if self.d.get('pending_image'):
@@ -816,9 +830,16 @@ class Chat:
   self.d['list'].append(msg)
   for r in msg['targets']:
    if self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
-    mailbox9.reserve(self.app.v,msg,r,grace=5)
-   elif self.app.prefs.get(r['agent']):self.app.reserve(msg,r,auto_post=True)
-  self.input.delete('1.0','end');self.input.edit_reset();self.app.save();self.reset_search();self.app.refresh();return 'break'
+    mailbox9.reserve(self.app.v,msg,r,grace=5,defer=True)
+   elif self.app.prefs.get(r['agent']):self.app.reserve(msg,r,auto_post=True,defer=True)
+  self.input.delete('1.0','end');self.input.edit_reset()
+  try:self.app.save()
+  except Exception:
+   self.app.h['paused120']=True
+   self.input.insert('1.0',t)
+   mb.showerror('저장 실패','자동 처리를 멈췄습니다. 질문을 복사한 후 앱을 다시 열고 전송 기록을 확인하세요.',parent=self.w)
+   return 'break'
+  self.reset_search();self.app.refresh();return 'break'
  def copy(self,t):
   try:screen(t)
   except ValueError:return mb.showwarning('복사 중단','민감한 정보 또는 위험 문구를 확인하세요.',parent=self.w)
@@ -847,7 +868,7 @@ class Chat:
   for w in (self.canvas,self.flow):w.configure(bg=bg)
   if len(self.names)==1:
    a=self.names[0]
-   st=self.app.status_for(a);self.sub.config(text='●  '+st,fg=premium.color(st))
+   st=self.app.status_for(a)+(' · 이전 대화 제외' if self.d.get('no_history') else '');self.sub.config(text='●  '+st,fg=premium.color(st))
   p=self.flow;clear(p);self.bubbles=[]
   def bubble(t,me,full=None):
    item=speech(p,t,me,GOLD if me else WHITE,FONT)
@@ -895,14 +916,15 @@ class Chat:
     if r.get('time'):
      try:state+='   '+datetime.fromisoformat(r['time']).astimezone().strftime('%H:%M')
      except (TypeError,ValueError):pass
-    tag=label(p,a+'   ·   '+state,12,True,'#344f60')
+    tone='#126646' if r.get('reply') else '#a12c22' if any(x in state for x in ('중단','실패','차단','만료')) else '#344f60'
+    tag=label(p,a+'   ·   '+state,12,True,tone)
     tag.pack(anchor='w',padx=15,pady=(7,2))
     if r.get('warn'):
      from secure import warnings_text
      warn=r['warn']
      label(p,'⚠  '+warnings_text(warn),11,True,'#b02136' if (warn.get('high') or warn.get('review')) else '#8a5a00').pack(anchor='w',padx=15)
     if rec and not r.get('reply') and (rec.get('stage') in ('post','adapter') or rec['state']=='기록 완료'):
-     self.timers.append((tag,tag['text'],rec))
+     self.timers.append((tag,tag['text'],rec,uid))
     line=frame(p)
     def action(t,fn):
      k={'답변 복사':'copy','인용':'quote','♥':'heartfilled','♡':'heart'}.get(t)

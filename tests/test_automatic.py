@@ -169,6 +169,7 @@ def test_put_reuses_identical_file_and_rejects_conflict():
 def test_invoke_masks_high_risk_reply_and_keeps_contact_details(tmp_path, monkeypatch):
     exe = tmp_path / 'adapter.exe'
     exe.write_bytes(b'dummy')
+    exe.chmod(0o700)
     monkeypatch.setattr(automatic, 'fingerprint', lambda p: 'sha256-ok')
     uid = new_id()
     answer = '담당자 user@example.com · 주민 900101-1234567 · 전화 010-1234-5678'
@@ -184,6 +185,7 @@ def test_invoke_masks_high_risk_reply_and_keeps_contact_details(tmp_path, monkey
 def test_invoke_rejects_changed_adapter(tmp_path, monkeypatch):
     exe = tmp_path / 'adapter.exe'
     exe.write_bytes(b'dummy')
+    exe.chmod(0o700)
     monkeypatch.setattr(automatic, 'fingerprint', lambda p: 'changed')
     with pytest.raises(ValueError):
         invoke({'path': str(exe), 'sha': 'sha256-ok'}, '피클', new_id(), '질문')
