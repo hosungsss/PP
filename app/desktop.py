@@ -967,9 +967,9 @@ class Chat:
 def run_app(v):
  premium.dpi()
  root=tk.Tk();app=App(root,v)
- if '--settings' not in sys.argv and not app.h.get('setup141'):
+ if '--settings' not in sys.argv and not app.h.get('setup150'):
   def first():
-   components.show(app);app.h['setup141']=True;app.save()
+   components.show(app);app.h['setup150']=True;app.save()
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()
