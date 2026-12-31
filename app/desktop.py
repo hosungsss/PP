@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.5.3');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.5.4');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -315,8 +315,13 @@ class App(Auto):
   def load():
    e=Exchange(snap.d['route'],readonly=True)
    plain=[u for u in ids if snap.d['sent'][u].get('plain') and snap.d['sent'][u]['state']=='기록 완료']
-   items=dispatch(snap,e,'/scan',dict(ids=normal)) if normal else []
-   return items+mailbox9.scan(e,snap.d,plain)
+   items=mailbox9.scan(e,snap.d,plain)
+   if normal:
+    try:items.extend(dispatch(snap,e,'/scan',dict(ids=normal)))
+    except Exception:
+     if not items:raise
+     snap.d['mail_errors']=['scan']
+   return items
   def accept(items):
    if d['route']!=snap.d['route']:return
    self.scan_cursor=cursor
@@ -818,8 +823,14 @@ class Chat:
   return 'break'
  def send_now(self):
   if not self.input.get('1.0','end-1c').strip():return 'break'
-  if self.d.get('web153'):
+  if 'direct154' in self.d or self.d.get('web153'):
+   if len(self.names)>1 and 'direct154' not in self.d:
+    webchat.connect(self)
+    return 'break'
    webchat.send(self)
+   return 'break'
+  if len(self.names)>1 and not self.d.get('classic152') and 'quick_targets' not in self.d:
+   webchat.connect(self)
    return 'break'
   if 'quick_targets' not in self.d and not self.d.get('classic152'):
    if any(not quick.mode(self.app,self.d,a) for a in self.names) or self.app.h.get('paused120'):
@@ -940,7 +951,7 @@ class Chat:
      try:state+='   '+datetime.fromisoformat(r['time']).astimezone().strftime('%H:%M')
      except (TypeError,ValueError):pass
     tone='#126646' if r.get('reply') else '#a12c22' if any(x in state for x in ('중단','실패','차단','만료')) else '#344f60'
-    tag=label(p,a+'   ·   '+state,12,True,tone)
+    tag=label(p,a+'   ·   '+state,12,True,tone,wraplength=max(190,self.w.winfo_width()-60),justify='left')
     tag.pack(anchor='w',padx=15,pady=(7,2))
     if r.get('warn'):
      from secure import warnings_text
@@ -979,6 +990,8 @@ class Chat:
       update_live()
      else:
       action('웹 로그인',lambda:webchat.connect(self))
+      action('이 AI만 재질문',lambda n=a,t=m['task']:webchat.retry(self,n,t))
+      action('진단',lambda:__import__('monitor').show(self.app))
       action('질문 복사',lambda x=m:self.copy(x['task']))
     elif not rec:
      if a in connectors.CLIENTS or a in LOCAL:action('간편 연결',lambda:quick.show(self))
@@ -989,6 +1002,9 @@ class Chat:
      if rec['state'] not in ('전송 중','재전송 중'):action('전송 취소',lambda x=rec:workbench.cancel(self.app,self,x))
     elif rec['state']=='연결 설정 변경 · 중단':
      action('연결 복구',lambda x=rec:self.app.resume(x,self))
+    elif rec.get('plain') and rec['state']=='기록 완료':
+     action('지금 회신 확인',lambda:self.app.scan())
+     action('예약 연결 확인',lambda:webchat.connect(self))
     elif rec.get('stage')=='failed':
      action('재시도',lambda x=rec:self.app.retry(x))
     elif rec['state'].startswith('자동 응답 중단'):

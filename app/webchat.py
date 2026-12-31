@@ -13,7 +13,7 @@ def providers(ch):
 def connect(ch):
     from desktop import popup,button,label,GOLD
     import components
-    if not providers(ch):return quick.show(ch)
+    if len(ch.names)>1 or not providers(ch):return quick.hub(ch)
     old=getattr(ch,'web_window',None)
     if old and old.winfo_exists():return old.lift()
     w=ch.web_window=popup(ch.w,'웹 로그인 · 바로 대화','490x520')
@@ -107,11 +107,15 @@ def connect(ch):
 def send(ch):
     from desktop import now,notify
     app=ch.app
-    binding=ch.d['web153']
-    name=binding['cli']
-    key=('web',id(ch.d))
-    if name not in providers(ch) or app.h.get('paused120'):return connect(ch)
-    if app.locks.busy(key):return mb.showinfo('답변 작성 중','답변 도착 후 보내 주세요. 초안은 유지됩니다.',parent=ch.w)
+    bindings=ch.d.get('direct154')
+    if bindings is None:
+        one=ch.d['web153']
+        bindings={one['cli']:one}
+    mail=ch.d.get('mail154',[])
+    if app.h.get('paused120') or not (bindings or mail):return connect(ch)
+    if any(n not in providers(ch) or b.get('cli')!=n for n,b in bindings.items()):return connect(ch)
+    if any(n not in ch.names or quick.mode(app,ch.d,n)!='mail' for n in mail):return connect(ch)
+    if any(app.locks.busy(('web',id(ch.d),n)) for n in providers(ch)):return mb.showinfo('답변 작성 중','답변 도착 후 보내 주세요. 초안은 유지됩니다.',parent=ch.w)
     text=ch.input.get('1.0','end-1c').strip()
     if not text:return
     if ch.d.get('pending_image'):return mb.showinfo('텍스트 전용','사진을 제거한 뒤 질문하세요.',parent=ch.w)
@@ -119,23 +123,41 @@ def send(ch):
         if len(text)>10000:raise ValueError
         screen(text)
     except ValueError:return mb.showwarning('전송 보류','민감 정보와 질문 길이(최대 10,000자)를 확인하세요.',parent=ch.w)
-    uid=new_id()
-    r=dict(agent=name,id=uid,web=True)
-    msg=dict(task=text,at=now(),targets=[r])
+    import mailbox9
+    rows=[dict(agent=n,id=new_id(),web=True) for n in bindings]
+    posts=[dict(agent=n,id=new_id()) for n in mail]
+    for r in posts:
+        mailbox9.reserve(app.v,dict(task=text),r,grace=5,defer=True)
+        if r.get('blocked'):
+            for row in posts:app.v.d['sent'].pop(row['id'],None)
+            return mb.showwarning('전송 보류','질문에 교환 파일 구분자가 있습니다.',parent=ch.w)
+    msg=dict(task=text,at=now(),targets=rows+posts)
     ch.d['list'].append(msg)
     ch.input.delete('1.0','end')
     try:app.save()
     except Exception:
+        for row in posts:app.v.d['sent'].pop(row['id'],None)
         ch.d['list'].pop()
         ch.input.insert('1.0',text)
         return mb.showerror('저장 실패','질문을 보내지 않았습니다.',parent=ch.w)
     previews=app.__dict__.setdefault('previews',{})
-    previews[uid]=''
+    for row in rows:previews[row['id']]=''
     ch.reset_search()
     app.refresh()
+    for row in rows:launch(ch,row,bindings[row['agent']],text,notify)
+
+
+def launch(ch,r,binding,text,notify):
+    from desktop import now
+    app=ch.app
+    name,uid=r['agent'],r['id']
+    key=('web',id(ch.d),name)
+    previews=app.previews
     def work():
         try:return sessions.run(dict(binding,_preview=lambda t:previews.update({uid:t})),name,text),None
         except LinkError as e:return None,str(e)
+        except FileNotFoundError:return None,'실행 파일을 찾지 못했습니다. 설치 및 진단을 확인하세요.'
+        except ValueError:return None,'응답 형식 또는 질문 검사 실패 · CLI 버전을 확인하세요.'
         except Exception:return None,'답변 확인 실패 · 로그인과 CLI 버전을 확인하세요.'
     def finish(out):
         previews.pop(uid,None)
@@ -149,5 +171,31 @@ def send(ch):
         except Exception:mb.showerror('저장 실패','채팅창에서 답변을 복사해 보관하세요.',parent=app.root)
         app.repaint()
         if not error:notify(app.sound)
-    app.job(work,finish,key=key)
+    if not app.job(work,finish,key=key):return finish((None,'이미 작업 중입니다.'))
     app.status.set(name+' 답변 작성 중…')
+
+
+def one(ch,name,text,binding,trial=None):
+    from desktop import now,notify
+    app=ch.app
+    if app.h.get('paused120') or app.locks.busy(('web',id(ch.d),name)):
+        return mb.showinfo('전송 보류','자동 전달 상태와 진행 중인 질문을 확인하세요.',parent=ch.w)
+    if not binding or binding.get('cli')!=name or name not in providers(ch):
+        return mb.showinfo('연결 필요','웹 로그인에서 대상을 다시 선택하세요.',parent=ch.w)
+    try:screen(text)
+    except ValueError:return mb.showwarning('전송 보류','질문 내용을 확인하세요.',parent=ch.w)
+    row=dict(agent=name,id=new_id(),web=True)
+    if trial:row['trial154']=trial
+    ch.d['list'].append(dict(task=text,at=now(),targets=[row]))
+    try:app.save()
+    except Exception:
+        ch.d['list'].pop()
+        return mb.showerror('저장 실패','전송하지 않았습니다.',parent=ch.w)
+    app.__dict__.setdefault('previews',{})[row['id']]=''
+    ch.render()
+    launch(ch,row,binding,text,notify)
+
+
+def retry(ch,name,text):
+    if mb.askyesno('한 곳에만 다시 질문',name+'에 새 요청으로 한 번 더 보냅니다. 사용량이 중복 차감될 수 있습니다. 계속할까요?',parent=ch.w):
+        one(ch,name,text,ch.d.get('direct154',{}).get(name) or ch.d.get('web153'))

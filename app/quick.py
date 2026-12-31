@@ -31,6 +31,9 @@ def targets(ch):
 
 
 def banner(ch):
+    if 'direct154' in ch.d:
+        return '보낼 곳  ·  '+' · '.join(list(ch.d['direct154'])+[n+'(평문)' for n in ch.d.get('mail154',[])])+'  ›'
+    if len(ch.names)>1 and not ch.d.get('classic152') and 'quick_targets' not in ch.d:return '웹 로그인 · 단체방 대상 선택  ›'
     if ch.d.get('web153'):
         return ch.d['web153']['cli']+' · 바로 대화  |  계정 변경  ›'
     chosen = targets(ch)
@@ -175,6 +178,7 @@ def show(ch):
         for n in plain:
             app.mail[n]=True
             app.prefs[n]=False
+        ch.d.pop('direct154',None);ch.d.pop('mail154',None)
         ch.d.pop('web153',None)
         ch.d.pop('classic152',None)
         ch.d['quick_targets']=picks
@@ -186,6 +190,7 @@ def show(ch):
         if send and ch.input.get('1.0','end-1c')==original:ch.send()
 
     def manual():
+        ch.d.pop('direct154',None);ch.d.pop('mail154',None)
         ch.d.pop('web153',None)
         ch.d['classic152']=True
         ch.d.pop('quick_targets',None)
@@ -203,4 +208,124 @@ def show(ch):
         send=bool(ch.input.get('1.0','end-1c').strip())
         button(w,'연결하고 질문 보내기' if send else '이 방에 연결 저장',lambda:save(send),GOLD).pack(fill='x',padx=20,pady=6)
     button(w,'기존 방식 사용 · 다음 전송부터 전체 대상에 적용',manual,size=12).pack()
+    poll()
+
+
+def hub(ch):
+    from desktop import popup,button,label,frame,GOLD
+    import components,webchat
+    from links import resolve,login
+    app=ch.app
+    old=getattr(ch,'hub154',None)
+    if old and old.winfo_exists():return old.lift()
+    w=ch.hub154=popup(ch.w,'웹 로그인과 응답 확인','580x620')
+    w.transient(ch.w)
+    label(w,'이번 방에서 답변받을 AI',18,True).pack(anchor='w',padx=20,pady=(16,5))
+    label(w,'선택한 AI에 현재 질문만 보냅니다. GPT와 ChatGPT는 한 번만 호출합니다.',12,wraplength=530).pack(anchor='w',padx=20)
+    draft=ch.input.get('1.0','end-1c')
+    note=tk.StringVar(w,value='사용량이 차감될 수 있습니다. 이전 질문은 다시 보내지 않습니다.')
+    label(w,'',12,textvariable=note,wraplength=530,fg='#185976').pack(pady=10)
+    queue_out=queue.Queue()
+    choices,states,ready={},{},{}
+    pending=set()
+    names=webchat.providers(ch)
+    external=[n for n in mailbox9.SLUG if n in ch.names]
+    route=app.v.d.get('route')
+    github=route and route['type']=='GitHub'
+    def probe(n):
+        if n in pending:return
+        pending.add(n)
+        ready.pop(n,None)
+        def work():
+            try:
+                code,hint=login_center.check(n)
+                b=sessions.bind(n) if code in ('ok','info') else None
+                queue_out.put((n,hint,b))
+            except Exception:queue_out.put((n,'도구 및 로그인 확인 필요',None))
+        threading.Thread(target=work,daemon=True).start()
+    def poll():
+        while not queue_out.empty():
+            n,hint,b=queue_out.get()
+            pending.discard(n)
+            states[n].set(hint)
+            if b:ready[n]=b
+        w.after(200,poll)
+    def auth(n):
+        try:note.set(login_center.start(n))
+        except Exception:return note.set('로그인 실행 실패 · 설치 및 진단을 확인하세요.')
+        if n in external:return
+        choices[n].set(True)
+        ready.pop(n,None)
+        def again(left):
+            if n not in ready and left:
+                probe(n)
+                w.after(3500,lambda:again(left-1))
+        w.after(1800,lambda:again(50))
+    def copy(n):
+        if not github:return note.set('먼저 비공개 GitHub를 연결하세요.')
+        w.clipboard_clear()
+        w.clipboard_append(mailbox9.instruction(n,route['repo']))
+        note.set(n+'에 붙여 넣어 반복 작업과 GitHub 쓰기 권한을 확인하세요.')
+    for n in names+external:
+        row=frame(w,'#f3f6fb')
+        row.pack(fill='x',padx=18,pady=3,ipady=5)
+        choices[n]=tk.BooleanVar(w,value=n in ch.d.get('direct154',{}) or (n in ch.d.get('mail154',[]) and mode(app,ch.d,n)=='mail'))
+        tk.Checkbutton(row,text=n,variable=choices[n],bg=row['bg'],width=8,anchor='w').pack(side='left')
+        states[n]=tk.StringVar(w,value='계정 확인 중…' if n in names else '예약 작업 미확인')
+        button(row,'웹 로그인' if n in names else '공식 사이트',lambda a=n:auth(a),size=12).pack(side='right',padx=4)
+        if n in external:button(row,'예약 지시문',lambda a=n:copy(a),size=12).pack(side='right')
+        else:probe(n)
+        label(row,'',12,textvariable=states[n],wraplength=220).pack(side='left')
+    def repository():
+        if not github:
+            app.config('교환 폴더')
+            note.set('비공개 저장소 링크를 저장한 뒤 이 창을 다시 여세요.')
+            w.destroy()
+            return
+        def verify():
+            try:
+                try:resolve(address(route),route)
+                except Exception:
+                    login('GitHub')
+                    resolve(address(route),route)
+                return 'GitHub 비공개 저장소 및 쓰기 권한 확인 · 외부 예약은 별도입니다.'
+            except Exception:return 'GitHub 인증 실패 · 저장소 접근 권한을 확인하세요.'
+        note.set('저장소를 확인합니다. 필요하면 브라우저에서 인증하세요.')
+        app.job(verify,lambda s:note.set(s) if w.winfo_exists() else None,key=('repo154',))
+    if external:
+        button(w,'GitHub 웹 인증 및 권한 확인' if github else '비공개 GitHub 연결',repository).pack()
+        label(w,'피클·뮤즈는 각 서비스에서 GitHub 연결과 반복 작업 등록이 필요합니다. 로그인만으로 자동 회신되지 않습니다.',12,wraplength=510).pack(pady=6)
+    def save():
+        picked=[n for n in names if choices[n].get()]
+        mail=[n for n in external if choices[n].get()]
+        if not (picked or mail):return note.set('답변받을 AI를 선택하세요.')
+        missing=[n for n in picked if n not in ready]
+        if missing:
+            for n in missing:probe(n)
+            return note.set(', '.join(missing)+' 로그인 필요 · 인증 후 다시 누르거나 선택을 해제하세요.')
+        if app.h.get('paused120'):return note.set('연결 진단실에서 자동 전달을 재개하세요.')
+        if mail:
+            if not github:return note.set('피클·뮤즈는 비공개 GitHub 연결이 필요합니다.')
+            if any(mode(app,ch.d,n)=='auto' for n in mail):return note.set('암호화 어댑터가 활성화되어 있습니다. 기존 교환 연결을 이용하세요.')
+            if not mb.askyesno('GitHub 평문 전달 동의',address(route)+'\n'+', '.join(mail)+'의 1:1 및 이 방 평문 전달을 켭니다. 저장소 접근자가 내용을 읽을 수 있고 커밋에 남습니다. 외부 답변 작성자는 인증되지 않습니다. 계속할까요?',parent=w):return
+        if app.h.get('paused120'):return note.set('자동 전달이 일시정지 상태입니다.')
+        if not w.winfo_exists() or not ch.w.winfo_viewable() or app.v.d.get('route')!=route or ch.input.get('1.0','end-1c')!=draft:
+            return note.set('초안이나 연결이 변경되었습니다. 다시 열어 주세요.')
+        try:
+            for n in mail:pair(app,n)
+        except Exception:return note.set('등록 키를 확인하세요. 전송하지 않았습니다.')
+        for n in mail:app.mail[n]=True;app.prefs[n]=False
+        ch.d.update(direct154={n:ready[n] for n in picked},mail154=mail,group_mail=mail if not ch.d.get('direct') else [])
+        for k in ('web153','classic152','quick_targets'):ch.d.pop(k,None)
+        app.save()
+        w.destroy()
+        ch.render()
+        if draft.strip():webchat.send(ch)
+    button(w,'선택한 AI에 질문 보내기' if draft.strip() else '이 방에 저장',save,GOLD).pack(fill='x',padx=20,pady=8)
+    bar=frame(w)
+    bar.pack()
+    button(bar,'다시 확인',lambda:[probe(n) for n in names]).pack(side='left')
+    button(bar,'설치 및 진단',lambda:components.show(app)).pack(side='left')
+    button(bar,'진단실',lambda:__import__('monitor').show(app)).pack(side='left')
+    button(bar,'기존 교환 연결',lambda:(w.destroy(),show(ch))).pack(side='left')
     poll()
