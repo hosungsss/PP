@@ -11,7 +11,7 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'1.5.3','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'1.5.4','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -43,12 +43,27 @@ def stats(app):
             row['test']=('일치' if x.get('reply','').strip()==s['test'] else '불일치') if x else (
                 '만료' if timestamp()-s['at']>=86400 else '중단' if '중단' in s['state'] else '실패' if s.get('stage')=='failed' else '대기')
             if s.get('plain'):row['test']+=' · 미인증'
+    for room in getattr(app,'rooms',[]):
+        for m in room['list']:
+            for t in m['targets']:
+                if not t.get('web') or t['agent'] not in rows:continue
+                row=rows[t['agent']]
+                if not t.get('reply'):row['wait' if t['id'] in getattr(app,'previews',{}) else 'failed']+=1
+                if t.get('trial154'):
+                    row['test']=('일치' if t['reply'].strip()==t['trial154'] else '불일치') if t.get('reply') else ('대기' if t['id'] in getattr(app,'previews',{}) else '중단')
     return rows
 
 def trial(app,name,w):
     d=app.v.d
     def info(t):mb.showinfo('왕복 시험',t,parent=w)
     if app.busy or app.installing or app.h.get('paused120'):return info('작업이 끝나고 자동 처리가 켜진 상태에서 시도하세요.')
+    for room in getattr(app,'rooms',[]):
+        b=room.get('direct154',{}).get(name) or room.get('web153')
+        if b and b.get('cli')==name:
+            if not mb.askyesno('직접 연결 시험',name+'에 확인 질문 한 건을 전송합니다. 사용량이 차감될 수 있습니다. 계속할까요?',parent=w):return
+            import webchat
+            code=secrets.token_hex(5).upper()
+            return webchat.one(app.direct(name),name,'다음 코드만 그대로 답해 주세요. '+code,b,code)
     plain=bool(name in mailbox9.SLUG and app.mail.get(name))
     if not d['route'] or (plain and d['route']['type']!='GitHub') or (not plain and not (
         name in d['peers'] and app.prefs.get(name) and app.adapters.get(name))):

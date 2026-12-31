@@ -12,8 +12,11 @@ def events(lines,name,preview):
     for line in lines:
         total+=len(line)
         require(total<=2000000)
+        line=line.strip().removeprefix(b'\xef\xbb\xbf')
+        if not line or not line.startswith(b'{'):continue
         obj=json.loads(line)
         kind=obj.get('type')
+        if name=='GPT' and kind=='error' and str(obj.get('message','')).lower().startswith('reconnecting'):continue
         if kind in ('error','tool_use','tool_result','turn.failed'):
             raise LinkError(name+' 응답 중단 · 로그인과 사용량을 확인하세요.')
         if name=='Gemini':
@@ -29,6 +32,8 @@ def events(lines,name,preview):
             if kind=='result':
                 require(not obj.get('is_error') and final is None)
                 final=obj['result']
+        elif kind=='turn.completed' and text:
+            final=text
         elif kind=='item.completed' and obj['item'].get('type')=='agent_message':
             text=obj['item']['text']
         require(len(text)<=50000)
@@ -49,7 +54,7 @@ def run(args,msg,tmp,env,name,preview,out=None):
             proc.stdin.close()
             result=events(iter(lambda:proc.stdout.readline(2000001),b''),name,preview)
             if proc.wait()!=0:raise LinkError(name+' 실행 실패 · 로그인과 CLI 버전을 확인하세요.')
-            if out:
+            if out and out.is_file() and out.stat().st_size:
                 require(out.stat().st_size<=400000)
                 result=out.read_text(encoding='utf8').strip()
             require(isinstance(result,str) and result.strip())

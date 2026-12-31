@@ -18,7 +18,10 @@ def check(a):
  if a=='Gemini':
   if not shutil.which('node'):return 'wait','Node.js 설치 필요'
   state=gemini_agent.state()
-  if state=='configured':return 'info','Google 설정 감지 · 세션 미검증'
+  if state=='configured':
+   cache=gemini_agent.PROFILE/'.gemini'/'oauth_creds.json'
+   if cache.is_file() and cache.stat().st_size:return 'info','Google 인증 기록 · 만료 여부 미확인'
+   return 'wait','Google 로그인 필요'
   return 'wait',{'install':'Gemini CLI 설치 필요','config':'전용 프로필 설정 확인'}.get(state,'Google 로그인 필요')
  if a in WEB:return 'info','외부 앱에서 로그인 확인'
  try:p=sessions.locate(a)
@@ -62,7 +65,7 @@ def start(a):
  p=sessions.locate(a)
  args=['login'] if a=='GPT' else ['auth','login']
  subprocess.Popen([str(p),*args],env=env(),cwd=Path.home(),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
- return NAMES[a]+' 창에서 구독 계정 인증을 마치세요.'
+ return '기본 브라우저에서 '+NAMES[a]+' 계정 인증을 마치세요.'
 def show(app):
  from desktop import frame,label,button,popup,GOLD,GRAY
  if app.dialog and app.dialog.winfo_exists():app.dialog.destroy()
