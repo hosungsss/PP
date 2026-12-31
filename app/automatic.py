@@ -195,8 +195,18 @@ class Auto:
             binding=self.adapters.get(name)
             if stage=='adapter' and (not binding or binding['sha']!=rec['provider'] or not self.prefs.get(name)):
                 rec.update(state='연결 설정 변경 · 중단',stage=None);self.save();self.repaint();continue
+            if stage=='adapter' and 'level160' in r:
+                import reason160
+                binding=reason160.attach(binding,r)
             if stage=='adapter' and name=='Claude' and binding.get('cli') and self.h.get('stream150'):
                 binding=dict(binding,_progress=lambda n,k=uid:self.live_counts.__setitem__(k,n))
+            if stage=='adapter' and binding.get('cli') and 'level160' in r:
+                import reason160
+                ctrl=reason160.Stop()
+                self.__dict__.setdefault('stops160',{})[uid]=ctrl
+                def count(t,k=uid):self.live_counts[k]=len(t)
+                count.control=ctrl
+                binding=dict(binding,_preview=count)
             spec=d['route']
             rec['tries']+=1
             rec['state']='답변 처리 중' if stage=='adapter' else ('재전송 중' if rec['tries']>1 else '전송 중')
@@ -217,7 +227,9 @@ class Auto:
                     if code in ('full','auth'):return '#'+pp_ops.HELP[code]
                     return str(err) if code=='error' and isinstance(err,LinkError) else pp_ops.HELP[code]
             def finish(error,rec=rec,r=r,stage=stage,uid=uid,spec=spec):
+                ctrl=getattr(self,'stops160',{}).pop(uid,None)
                 self.live_counts.pop(uid,None)
+                if ctrl and ctrl.stopped and not isinstance(error,dict):error='!사용자 중지'
                 if uid in self.v.d['used'] or rec.get('stage')!=stage:return
                 if timestamp()-rec['at']>=86400:
                     rec.update(state='만료',stage=None)

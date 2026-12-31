@@ -49,6 +49,8 @@ def run(binding,name,text):
    return r.stdout
   msg=('Answer the following question in its language. Text only. Do not access files or run tools.\n\n'+text).encode()
   fast=binding.get('_fast',False)
+  model=binding.get('_model','')
+  level=binding.get('_level','low' if fast else 'auto')
   if fast:msg=b'Lead with the answer. Be concise unless detail is requested. '+msg
   prepared=bool(preview and fast and fast156.consume(name,binding))
   if name=='GPT':
@@ -56,7 +58,8 @@ def run(binding,name,text):
    if not prepared and (status.returncode or b'chatgpt' not in status.stdout.lower() or b'not logged' in status.stdout.lower()):raise LinkError('codex login에서 ChatGPT 계정으로 로그인하세요.')
    out=Path(tmp)/'reply.txt'
    args=['exec','--ignore-user-config','--ephemeral','--skip-git-repo-check','--sandbox','read-only','-c','features.shell_tool=false','--output-last-message',str(out),'-']
-   if fast:args[1:1]=['-c','model_reasoning_effort="low"']
+   if level!='auto':args[1:1]=['-c',f'model_reasoning_effort="{level}"']
+   if model:args[1:1]=['--model',model]
    if preview:return live153.run([str(p),*args[:-1],'--json','-'],msg,tmp,env,name,preview,out)
    call(args,msg)
    require(out.stat().st_size<=400000)
@@ -64,7 +67,8 @@ def run(binding,name,text):
   else:
    auth=None if prepared else json.loads(call(['auth','status','--json'],timeout=15))
    if not prepared and (not auth.get('loggedIn') or auth.get('authMethod')!='claude.ai'):raise LinkError('Claude Code에서 Claude 계정으로 로그인하세요.')
-   if fast:env['CLAUDE_CODE_EFFORT_LEVEL']='low'
+   if level!='auto':env['CLAUDE_CODE_EFFORT_LEVEL']=level
+   if model:env['ANTHROPIC_MODEL']=model
    if preview:return live153.run([str(p),'-p','--tools','','--strict-mcp-config','--setting-sources','','--no-session-persistence','--output-format','stream-json','--verbose','--include-partial-messages'],msg,tmp,env,name,preview)
    if binding.get('_progress'):return stream_claude(p,msg,tmp,env,binding['_progress'])
    data=json.loads(call(['-p','--tools','','--strict-mcp-config','--setting-sources','','--no-session-persistence','--output-format','json'],msg))

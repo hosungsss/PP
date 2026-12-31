@@ -53,7 +53,7 @@ def gui(name,op,uid,reply):
             def confirm(title,body):
                 dlg=tk.Toplevel(win)
                 dlg.iconbitmap(str(Path(__file__).with_name("Rabbit.ico")))
-                dlg.title('빨리빨리 1.5.6 · '+CLIENTS[name])
+                dlg.title('빨리빨리 1.6.0 · '+CLIENTS[name])
                 dlg.geometry('700x480')
                 approved=[]
                 tk.Label(dlg,text=title+'\n'+uid,pady=12).pack()

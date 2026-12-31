@@ -24,13 +24,17 @@ def command(p,args,env):
           creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 
 
-def google_model(p):
+def google_models(p):
     import login_center
     r=command(p,['models'],login_center.env())
     models=re.findall(r'(?<![\w-])gemini-[a-z0-9][a-z0-9.-]*',r.stdout.decode('utf8','replace').lower())
     candidates=[m.rstrip('.') for m in models if not any(x in m for x in ('orchestrator','image','audio','embedding'))]
     if r.returncode or not candidates:raise LinkError('Antigravity에서 사용 가능한 Gemini 모델을 찾지 못했습니다.')
-    return min(candidates,key=lambda m:('flash' not in m,'low' not in m))
+    return list(dict.fromkeys(candidates))
+
+
+def google_model(p):
+    return min(google_models(p),key=lambda m:('flash' not in m,'low' not in m))
 
 
 def invalidate(name):
@@ -84,6 +88,7 @@ def google_run(binding,text,env,tmp,preview):
     settings={'toolPermission':'strict','allowNonWorkspaceAccess':False,'agentMode':''}
     args=[str(p),'--model',binding['model156'],'--settings',json.dumps(settings),
           '--disable-slash-commands','--input-format','stream-json','--output-format','stream-json']
+    if binding.get('_level','auto')!='auto':args+=['--effort',binding['_level']]
     prefix='Answer in the user language, text only. No tools, files, web or commands. '
     if binding.get('_fast'):prefix+='Lead with a concise answer. '
     msg=json.dumps({'event':'user','message':{'content':prefix+'\n\n'+text}}).encode()+b'\n'

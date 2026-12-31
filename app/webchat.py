@@ -1,7 +1,7 @@
 """Explicit single-provider direct chat via the user's official CLI session."""
 import queue, threading, time
 from tkinter import messagebox as mb
-import login_center, sessions, quick, browser155, fast156
+import login_center, sessions, quick, browser155, fast156, reason160
 from secure import screen, new_id, warn_block, review_reply
 from exchange import LinkError
 
@@ -138,6 +138,7 @@ def send(ch):
     except ValueError:return mb.showwarning('전송 보류','민감 정보와 질문 길이(최대 10,000자)를 확인하세요.',parent=ch.w)
     import mailbox9
     rows=[dict(agent=n,id=new_id(),web=True) for n in bindings]
+    for row in rows:reason160.snapshot(ch,row,bindings[row['agent']])
     posts=[dict(agent=n,id=new_id()) for n in mail]
     for r in posts:
         mailbox9.reserve(app.v,dict(task=text),r,grace=5,defer=True)
@@ -153,6 +154,7 @@ def send(ch):
         ch.d['list'].pop()
         ch.input.insert('1.0',text)
         return mb.showerror('저장 실패','질문을 보내지 않았습니다.',parent=ch.w)
+    reason160.consume(ch,rows)
     previews=app.__dict__.setdefault('previews',{})
     for row in rows:previews[row['id']]=''
     for row in rows:launch(ch,row,bindings[row['agent']],text,notify)
@@ -165,22 +167,28 @@ def launch(ch,r,binding,text,notify):
     app=ch.app
     name,uid=r['agent'],r['id']
     key=('web',id(ch.d),name,uid)
-    fast=ch.d.get('fast156',True)
+    control=reason160.Stop()
+    app.__dict__.setdefault('stops160',{})[uid]=control
+    binding=reason160.attach(binding,r)
     previews=app.previews
     started=time.monotonic()
     first=[]
     def preview(t):
+        if control.stopped:return
         if t and not first:first.append(round(time.monotonic()-started,2))
         previews[uid]=t
+    preview.control=control
     def work():
-        try:return sessions.run(dict(binding,_preview=preview,_fast=fast),name,text),None
+        try:return sessions.run(dict(binding,_preview=preview),name,text),None
         except LinkError as e:return None,str(e)
         except FileNotFoundError:return None,'실행 파일을 찾지 못했습니다. 설치 및 진단을 확인하세요.'
         except ValueError:return None,'응답 형식 또는 질문 검사 실패 · CLI 버전을 확인하세요.'
         except Exception:return None,'답변 확인 실패 · 로그인과 CLI 버전을 확인하세요.'
     def finish(out):
         previews.pop(uid,None)
+        app.stops160.pop(uid,None)
         answer,error=out
+        if control.stopped:answer,error=None,'사용자 중지'
         r['elapsed155']=round(time.monotonic()-started,2)
         if first:r['first155']=first[0]
         if error:r['failure']=error
@@ -208,15 +216,17 @@ def one(ch,name,text,binding,trial=None):
     try:screen(text)
     except ValueError:return mb.showwarning('전송 보류','질문 내용을 확인하세요.',parent=ch.w)
     row=dict(agent=name,id=new_id(),web=True)
+    reason160.snapshot(ch,row,binding,trial=bool(trial))
     if trial:row['trial154']=trial
     ch.d['list'].append(dict(task=text,at=now(),targets=[row]))
     try:app.save()
     except Exception:
         ch.d['list'].pop()
         return mb.showerror('저장 실패','전송하지 않았습니다.',parent=ch.w)
+    if not trial:reason160.consume(ch,[row])
     app.__dict__.setdefault('previews',{})[row['id']]=''
-    ch.render()
     launch(ch,row,binding,text,notify)
+    ch.render()
 
 
 def retry(ch,name,text):
