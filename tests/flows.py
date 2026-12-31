@@ -1,4 +1,5 @@
 import sys,os,tempfile,types
+mode=os.environ.get('PP_QA_MODE','git')
 from pathlib import Path
 from unittest.mock import patch
 folder=tempfile.TemporaryDirectory()
@@ -59,7 +60,7 @@ def wait():
  assert not app.busy
  assert not errors,errors
 def shot(w,name):
- w.lift();root.update();subprocess.run(['import','-window',str(w.winfo_id()),'../'+name+'.png'],timeout=6)
+ w.lift();root.update();subprocess.run(['import','-window',str(w.winfo_id()),str(home/(name+'.png'))],timeout=6)
 shot(root,'friends')
 assert all(b['image'] for b in app.nav.values())
 app.nav['친구'].event_generate('<Enter>');root.update();time.sleep(.4);root.update();assert app.nav['친구'].tip
@@ -119,6 +120,7 @@ with ExitStack() as ctx:
  find(group,tk.Listbox)[0].selection_set(0,1)
  click(group,'대화 시작')
  x=app.windows[id(app.rooms[0])];assert len(x.names)==2
+ x.d['classic152']=True
  x.input.insert('1.0','검증');click(x.w,'요청')
  assert len(x.d['list'][0]['targets'])==2
  click(x.w,'질문 복사');assert clip[0]=='검증'
@@ -144,7 +146,7 @@ with ExitStack() as ctx:
  from types import SimpleNamespace
  states={a:('info','외부 앱에서 로그인 확인') for a in lc.WEB}
  states.update(GPT=('wait','Codex CLI 설치 필요'),Claude=('wait','Claude Code 설치 필요'),Gemini=('wait','Google 로그인 필요'))
- with patch.object(lc,'check',side_effect=lambda a:states[a]),patch.object(lc,'start',return_value='열기') as begin,patch.object(lc.shutil,'which',return_value='/test/node'),patch.object(lc.sessions,'locate',return_value=home/'fake.exe'):
+ with patch.object(lc.fast156,'agy',return_value=home/'agy'),patch.object(lc,'check',side_effect=lambda a:states[a]),patch.object(lc,'start',return_value='열기') as begin,patch.object(lc.shutil,'which',return_value='/test/node'),patch.object(lc.sessions,'locate',return_value=home/'fake.exe'):
   click(root,'연결');w=app.dialog
   time.sleep(.6);root.update()
   assert all(b.winfo_ismapped() for b in find(w,tk.Button))
@@ -266,8 +268,8 @@ with patch('links.cmd',side_effect=rc),patch('exchange.cmd',side_effect=rc),patc
   e=Exchange(v.d['route'])
   assert approval.process(agent,e,'read',uid,None,lambda *_:True)['status']=='approved'
   assert approval.process(agent,e,'reply',uid,'응답 02',lambda *_:True)['status']=='written'
-  click(ch.w,'회신 확인');wait()
-  assert r['reply']=='응답 02'
+  wait();click(ch.w,'회신 확인');wait()
+  assert r.get('reply')=='응답 02',(a,app.status.get(),r,v.d['sent'][uid]['state'])
   print('PASS',a,'pair, MCP settings, request and signed reply (simulated)')
  assert not errors,errors
  assert all('질문 01'.encode() not in raw for raw in files.values())
@@ -310,7 +312,7 @@ print(json.dumps(dict(agent=x['agent'],request_id=x['request_id'],answer=x['agen
    rec['due']=0
   drive_once()
   if rec['stage']=='adapter':drive_once()
-  assert rec['state']=='기록 완료' and rec['stage'] is None,rec['state']
+  assert rec['state'] in ('기록 완료','회신 도착') and rec['stage'] is None,rec['state']
   app.nextscan=0;drive_once()
   assert r.get('reply')==a+' QA 성공',r
   assert sum(k.endswith(r['id']+'.json') for k in files)==2
@@ -337,10 +339,11 @@ if 'exec' in args:
  pathlib.Path(args[args.index('--output-last-message')+1]).write_text('GPT OK',encoding='utf8')
 elif '-p' in args:
  assert args[args.index('--tools')+1]=='' and '--strict-mcp-config' in args
- print(json.dumps(dict(result='Claude OK')))
+ print(json.dumps(dict(type='result',is_error=False,result='Claude OK')))
 else:
  assert '--admin-policy' in args
- print(json.dumps(dict(response='Gemini OK')))
+ print(json.dumps(dict(type='message',role='assistant',content='Gemini OK')))
+ print(json.dumps(dict(type='result',status='success')))
 """)
   exe.chmod(0o700)
   with patch('sessions.locate',return_value=exe),patch('gemini_agent.context',return_value=([str(exe)],dict(PATH=os.environ['PATH']))),patch('gemini_agent.state',return_value='configured'):

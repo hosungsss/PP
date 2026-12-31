@@ -2,6 +2,7 @@ import os,sys,tempfile,asyncio
 from pathlib import Path
 from mcp import ClientSession,StdioServerParameters
 from mcp.client.stdio import stdio_client
+base=Path(__file__).resolve().parents[1]/"app"
 async def test(a):
  with tempfile.TemporaryDirectory() as tmp:
   params=StdioServerParameters(command=sys.executable,args=['-B',str(base/'relay_mcp.py'),a],env={'HOME':tmp,'USERPROFILE':tmp})
