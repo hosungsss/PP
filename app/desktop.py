@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.6.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 2.3.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -268,7 +268,7 @@ class App(Auto):
   threading.Thread(target=run,daemon=True).start()
   return True
  def tick(self):
-  self.root.after(35 if getattr(self,'previews',{}) else 95,self.tick)
+  self.root.after(20 if getattr(self,'previews',{}) else 95,self.tick)
   while not self.done.empty():
    key,ok,result,error=self.done.get();self.locks.release(key)
    if getattr(self,'unlock_url',None):self.unlock_url();self.unlock_url=None
@@ -332,7 +332,9 @@ class App(Auto):
    if d['route']!=snap.d['route']:return
    if channel=='mail':d['mail_checks']=snap.d.get('mail_checks',{})
    else:self.scan_cursor=cursor
-   if snap.d.get('mail_errors'):self.status.set('일부 회신 조회 실패 · 자동 재확인 대기')
+   if snap.d.get('mail_errors'):
+    self.status.set('일부 회신 조회 실패 · 자동 재확인 대기')
+    self.nextscan=min(self.nextscan,time.monotonic()+5)
    if snap.d.get('invalid_mail'):self.status.set('회신 보류 · 질문 변경 또는 답변 형식을 확인하세요.')
    if not channel:d["scan_deferred"]=snap.d.get("scan_deferred",{})
    for x in items:
@@ -817,6 +819,7 @@ class Chat:
    self.app.save();self.render()
   m.add_command(label='이전 대화 포함하기' if self.d.get('no_history') else '이 방에서 이전 대화 제외',command=memory)
   m.add_command(label='지금부터 새 문맥 시작',command=restart)
+  m.add_command(label='대화 연구실 · 관련 답변 추천',command=lambda:workbench.insight(self))
   m.add_command(label='최근 50개 질문과 답변 요약 · 로컬',command=lambda:premium.reader(self,context.digest_note(self.d['list'][self.d.get('memory_start',0):])))
   m.add_command(label='이미지 미리보기',command=lambda:premium.preview(self))
   m.add_command(label='Enter로 전송하기' if self.d.get('safe_enter') else 'Ctrl + Enter로만 전송하기',command=toggle_enter)
@@ -1023,10 +1026,13 @@ class Chat:
        if k not in self.app.previews:return
        t=self.app.previews[k]
        if t and t!=item['text']:item.config(text=t)
-       item.after(40,update_live)
+       item.after(25 if not t else 55,update_live)
       update_live()
      else:
       action('웹 로그인',lambda:webchat.connect(self))
+      if r.get('partial200'):
+       action('중단 부분',lambda t=r['partial200']:premium.reader(self,t))
+       if len(self.names)==1:action('이어서 초안',lambda n=a,q=m['task'],t=r['partial200']:webchat.continue_draft(self,n,q,t))
       action('이 AI만 재질문',lambda n=a,t=m['task']:webchat.retry(self,n,t))
       action('진단',lambda:__import__('monitor').show(self.app))
       action('질문 복사',lambda x=m:self.copy(x['task']))

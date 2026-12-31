@@ -46,4 +46,8 @@ def test_no_duplicate_handoff(monkeypatch,name,cmd):
     login_center.start(name)
     assert login_center.check(name)[0]=='pending'
     hold.set()
+    import time
+    deadline=time.monotonic()+2
+    while browser155.pending(name) and time.monotonic()<deadline:time.sleep(.005)
+    assert not browser155.pending(name)
     assert seen==[cmd]

@@ -101,7 +101,7 @@ def show(ch):
         def run():
             try:
                 code, text = login_center.check(name)
-                binding = sessions.bind(name) if code in ('ok','info') else None
+                binding = sessions.bind(name) if code=='ok' else None
                 results.put((name,text,binding))
             except Exception:
                 results.put((name,'설치 및 로그인 확인 필요',None))
@@ -117,6 +117,8 @@ def show(ch):
 
     def login(name):
         try:
+            if name=='Gemini' and not login_center.personal_google():
+                return note.set('Antigravity CLI 설치 후 로그인을 다시 누르세요.')
             note.set(login_center.start(name))
             chosen[name].set(True)
             checks.pop(name,None)
@@ -151,7 +153,7 @@ def show(ch):
         picks=[n for n in names if chosen[n].get()]
         if not picks:return note.set('답변을 받을 AI를 선택하세요.')
         cli=[n for n in picks if n in CLI]
-        missing=[n for n in cli if n in pending or not checks.get(n)]
+        missing=[n for n in cli if n in pending or login_center.browser155.pending(n) or not checks.get(n)]
         if missing:
             for n in missing:probe(n)
             return note.set(', '.join(missing)+' 계정을 확인 중입니다. 로그인 후 다시 시도하거나 선택을 해제하세요.')
@@ -173,6 +175,7 @@ def show(ch):
             for n in cli+plain:pair(app,n)
         except Exception:return note.set('키 등록 실패 · 이전 계정 또는 실행 중인 앱을 확인하세요. 전송하지 않았습니다.')
         for n in cli:
+            __import__('reason160').reconcile(ch,checks[n])
             app.adapters[n]=checks[n]
             app.prefs[n]=True
         for n in plain:
@@ -239,7 +242,7 @@ def hub(ch):
         def work():
             try:
                 code,hint=login_center.check(n)
-                b=sessions.bind(n) if code in ('ok','info') else None
+                b=sessions.bind(n) if code=='ok' else None
                 queue_out.put((n,hint,b))
             except __import__('exchange').LinkError as err:queue_out.put((n,str(err),None))
             except Exception:queue_out.put((n,'도구 및 로그인 확인 필요',None))
@@ -249,9 +252,11 @@ def hub(ch):
             n,hint,b=queue_out.get()
             pending.discard(n)
             states[n].set(hint)
-            if b:ready[n]=b
+            if b and not login_center.browser155.pending(n):ready[n]=b
         w.after(200,poll)
     def auth(n):
+        if n=='Gemini' and not login_center.personal_google():
+            return note.set('Antigravity CLI 설치 후 웹 로그인을 다시 누르세요.')
         try:note.set(login_center.start(n))
         except Exception:return note.set('로그인 실행 실패 · 설치 및 진단을 확인하세요.')
         if n in external:return
@@ -302,7 +307,7 @@ def hub(ch):
         picked=[n for n in names if choices[n].get()]
         mail=[n for n in external if choices[n].get()]
         if not (picked or mail):return note.set('답변받을 AI를 선택하세요.')
-        missing=[n for n in picked if n not in ready]
+        missing=[n for n in picked if n not in ready or login_center.browser155.pending(n)]
         if missing:
             for n in missing:probe(n)
             return note.set(', '.join(missing)+' 로그인 필요 · 인증 후 다시 누르거나 선택을 해제하세요.')
@@ -317,6 +322,7 @@ def hub(ch):
         try:
             for n in mail:pair(app,n)
         except Exception:return note.set('등록 키를 확인하세요. 전송하지 않았습니다.')
+        for n in picked:__import__('reason160').reconcile(ch,ready[n])
         for n in mail:app.mail[n]=True;app.prefs[n]=False
         ch.d.update(direct154={n:ready[n] for n in picked},mail154=mail,group_mail=mail if not ch.d.get('direct') else [])
         for k in ('web153','classic152','quick_targets'):ch.d.pop(k,None)

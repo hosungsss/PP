@@ -33,7 +33,7 @@ root.report_callback_exception=fail
 root.update()
 print('PASS main window',flush=True)
 import time,subprocess
-def spin(sec=.35):
+def spin(sec=.85):
  until=time.monotonic()+sec
  while time.monotonic()<until:root.update();time.sleep(.012)
  assert not errors
@@ -55,13 +55,18 @@ print('PASS preserve scroll and unread')
 ch.search();ch.findtext.insert(0,'12.');ch.filter_now();spin()
 app.repaint();spin()
 assert ch.query=='12.' and len(ch.marks)==1 and app.unread(ch.d)==1
-ch.input.focus_force();ch.newest();spin(.75)
+ch.input.focus_force();ch.newest();spin(1.5)
 assert not ch.query and not app.unread(ch.d)
 print('PASS persistent search and jump')
 ch.input.insert('1.0','이 내용을 간단한 표로 만들어 줘.');spin()
 if os.getenv('PP_CAPTURE'):subprocess.run(['import','-window',str(ch.w.winfo_id()),'../preview.png'],check=True)
-ch.send();spin()
-assert not ch.input.get('1.0','end-1c') and ch.canvas.yview()[1]>=.995
+ch.send()
+assert not ch.input.get('1.0','end-1c')
+# Tk schedules reflow after idle. Check the final scroll once geometry settles.
+deadline=time.monotonic()+2
+spin(.1)
+while (ch.frozen or ch.canvas.yview()[1]<.995) and time.monotonic()<deadline:spin(.05)
+assert not ch.frozen and ch.canvas.yview()[1]>=.995,ch.canvas.yview()
 ch.d['safe_enter']=True;ch.input.focus_force();ch.input.insert('1.0','확인')
 ch.input.event_generate('<Return>');spin()
 assert ch.input.get('1.0','end-1c')=='확인\n'

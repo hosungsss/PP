@@ -1,0 +1,39 @@
+"""Run in a graphical test environment. Append-only, per-run heartbeat log."""
+from pathlib import Path
+import json,os,subprocess,sys,time,uuid
+
+def check(path):
+    entries=[json.loads(line) for line in path.read_text().splitlines()]
+    if not entries:return 'EMPTY'
+    last=entries[-1]
+    if last['status']=='RUNNING' and time.time()-last['at']>45:return 'STALE'
+    return last['status']
+
+def run(seconds,path):
+    if not 0<seconds<=86400:raise ValueError('duration')
+    start=time.monotonic()
+    with path.open('x',encoding='utf8') as log:
+        def emit(status):
+            log.write(json.dumps(dict(status=status,at=time.time(),elapsed=round(time.monotonic()-start,2),target=seconds))+'\n')
+            log.flush()
+            os.fsync(log.fileno())
+        emit('RUNNING')
+        with subprocess.Popen([sys.executable,'-B',str(Path(__file__).with_name('soak200.py')),str(seconds)]) as proc:
+            try:
+                while proc.poll() is None:
+                    if time.monotonic()-start>seconds+90:raise TimeoutError
+                    try:proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:emit('RUNNING')
+                if proc.returncode or time.monotonic()-start<seconds:raise RuntimeError('incomplete')
+            except BaseException:
+                if proc.poll() is None:proc.kill()
+                emit('FAILED')
+                raise
+        emit('PASS')
+
+if __name__=='__main__':
+    if sys.argv[1]=='check':print(check(Path(sys.argv[2])))
+    else:
+        dest=Path('soak-'+uuid.uuid4().hex+'.jsonl')
+        print(dest.resolve(),flush=True)
+        run(int(sys.argv[1]),dest)

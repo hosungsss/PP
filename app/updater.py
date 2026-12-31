@@ -5,7 +5,7 @@ from tkinter import messagebox as mb
 from exchange import gh_api,binary
 from secure import require
 REPO='repos/hosungsss/PP/releases/'
-CURRENT=(1,6,0)
+CURRENT=(2,3,0)
 
 def select(rel,mac,linux=False):
     if not rel:return None
@@ -29,6 +29,11 @@ def verify(path,a):
         require('sha256:'+hashlib.file_digest(f,'sha256').hexdigest()==a['digest'])
 
 def download(a):
+    try:return _download(a)
+    except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
+        return _download(a)
+
+def _download(a):
     folder=Path.home()/'.ppalli080'/'updates'
     folder.mkdir(parents=True,exist_ok=True)
     dest=Path(tempfile.mkdtemp(dir=folder))/a['name']
@@ -39,6 +44,8 @@ def download(a):
         return dest
     except Exception:
         dest.unlink(missing_ok=True)
+        try:dest.parent.rmdir()
+        except OSError:pass
         raise
 
 def run(w,btn):
@@ -57,7 +64,7 @@ def run(w,btn):
         btn.config(state='disabled',text=text)
         threading.Thread(target=worker,daemon=True).start();poll()
     def offer(a):
-        if not a:return mb.showinfo('버전 확인','현재 1.6.0 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
+        if not a:return mb.showinfo('버전 확인','현재 2.3.0 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
         if not mb.askyesno('업데이트',a['name']+'\nGitHub hosungsss/PP에서 내려받아 SHA-256을 확인할까요?',parent=w):return
         def launch(path):
             action='Finder에서 압축 파일을 표시할까요? 압축을 풀고 기존 앱 종료 후 Install.command를 실행하세요.' if mac else '설치 프로그램을 실행할까요? 설치를 진행하기 전에 트레이에서 기존 앱을 종료하세요.'

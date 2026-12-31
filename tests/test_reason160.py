@@ -31,6 +31,8 @@ def test_effort_propagates(monkeypatch,tmp_path,n,level):
             assert (args[args.index('--effort')+1] if '--effort' in args else 'auto')==level
         return 'OK'
     monkeypatch.setattr(fast156,'agy',lambda:p)
+    monkeypatch.setattr(fast156,'google_models',lambda p:['gemini-demo'])
+    monkeypatch.setattr(fast156,'google_levels',lambda *args:rr.LEVELS)
     monkeypatch.setattr(sessions.subprocess,'run',call)
     monkeypatch.setattr(live153,'run',run)
     assert sessions.run(dict(rr.attach(b,row),_preview=lambda t:None),n,'test')=='OK'
