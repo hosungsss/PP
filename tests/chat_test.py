@@ -37,7 +37,7 @@ def spin(sec=.35):
  until=time.monotonic()+sec
  while time.monotonic()<until:root.update();time.sleep(.012)
  assert not errors
-ch=app.direct('GPT');ch.w.geometry('480x680');ch.input.focus_force()
+ch=app.direct('GPT');ch.d["classic152"]=True;ch.w.geometry('480x680');ch.input.focus_force()
 ch.input.insert('1.0','초안\n두 번째 줄');spin(1.2)
 assert ch.d['draft']=='초안\n두 번째 줄' and int(ch.input['height'])==4
 print('PASS autosave and multiline')
@@ -55,7 +55,7 @@ print('PASS preserve scroll and unread')
 ch.search();ch.findtext.insert(0,'12.');ch.filter_now();spin()
 app.repaint();spin()
 assert ch.query=='12.' and len(ch.marks)==1 and app.unread(ch.d)==1
-ch.newest();spin()
+ch.input.focus_force();ch.newest();spin(.75)
 assert not ch.query and not app.unread(ch.d)
 print('PASS persistent search and jump')
 ch.input.insert('1.0','이 내용을 간단한 표로 만들어 줘.');spin()

@@ -32,7 +32,7 @@ python3.12 -I -m venv .venv
 .venv/bin/python -I -m pip --isolated install --no-index --only-binary=:all: --find-links "$wheels" cryptography PyNaCl mcp keyring filelock pillow tkinterdnd2
 echo '4/4 실행 환경 확인 중'
 .venv/bin/python -I -m pip check
-.venv/bin/python -E -s -B -c 'import desktop,components,keyring.backends.macOS,relay_mcp,tkinter;tkinter.Tk().destroy()'
+.venv/bin/python -E -s -B -c 'import desktop,components,keyring.backends.macOS,relay_mcp,pypdf,tkinter;tkinter.Tk().destroy()'
 touch .complete
 echo "설치 완료. 다음 실행은 $dest/Start.command"
 exec "$dest/Start.command"

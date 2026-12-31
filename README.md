@@ -2,10 +2,21 @@
   <img src="./app/rabbit.png" width="48" height="48" alt="빨리빨리 토끼 아이콘">
   <h1>빨리빨리 · PpalliPpalli</h1>
   <p>친구 목록에서 AI를 더블클릭하면 별도 대화창이 열리는 데스크톱 메신저</p>
-  <strong>v1.4.0 · Intelligent Messenger · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+
+  <strong>v1.6.0 · 모델별 추론 설정 · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+ · Linux x86_64
 </div>
 
 **[사용 설명서 Wiki](https://github.com/hosungsss/PP/wiki)** · [main 변경 사항](#main-changes) · [처음 사용하기](#start) · [상세 구조도](#architecture) · [송수신 원리](#encrypted) · [문제 해결](#diagnosis) · [소스 실행](#source)
+
+## v1.6.0 빠른 시작
+
+[설치 파일과 검증 결과](https://github.com/hosungsss/PP/releases/tag/v1.6.0) · [Linux 설치](linux/README.md)
+
+1. Windows x64는 EXE를 실행합니다. macOS 14 이상은 ZIP을 풀고 Install.command를 실행합니다. Ubuntu 24.04 x86_64는 압축 해제 후 일반 사용자로 Install.sh를 실행합니다. 기존 대화는 업데이트 전에 백업하세요.
+2. GPT, Claude, Gemini는 친구를 더블클릭하고 브라우저에서 계정을 인증합니다. PC에 해당 CLI와 서비스 이용 권한이 필요합니다. 직접 대화에는 교환 폴더가 필요하지 않습니다.
+3. 대화창의 **추론 설정**에서 모델과 요청 강도를 고릅니다. 짧은 질문은 **초고속**, 분석은 **데이터 분석**부터 시도하세요. **이 방에 저장** 또는 **다음 질문 한 번만 적용**을 선택합니다. 지원 단계는 연결 도구와 모델마다 다릅니다. 높은 강도는 응답 시간과 사용량을 늘릴 수 있습니다.
+4. 피클과 뮤즈는 외부 서비스에서 예약 작업과 저장소 권한을 별도로 설정해야 합니다. 두 상대의 추론 강도는 제어하지 않습니다. GitHub 평문 교환에 동의하면 해당 질문과 답변이 커밋 기록에 남습니다.
+
+아래는 교환 폴더를 사용하는 연결 절차입니다.
 
 <a id="start"></a>
 > **업데이트 전 확인** — 새 소스에서는 후속 질문에 같은 방의 이전 대화가 포함될 수 있습니다. 이전 버전 사용자는 [문맥과 백업 안내](#main-changes)를 먼저 확인하세요.
@@ -31,7 +42,7 @@
 
 피클과 뮤즈의 무인 회신은 상대 서비스가 질문을 읽고 답을 쓰도록 설정된 경우에만 작동합니다. GitHub 연결만으로 예약 작업이 만들어지지는 않습니다.
 
-## v1.4.0 사용 가이드
+## 이전 버전 v1.4.0 사용 가이드
 
 | 하고 싶은 일 | 조작 및 확인 사항 |
 |---|---|

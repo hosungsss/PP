@@ -33,8 +33,10 @@ root.report_callback_exception=fail
 root.update()
 print('PASS main window',flush=True)
 import studio as st
+import subprocess
+subprocess.run([sys.executable,str(Path(__file__).resolve().with_name('studio_samples.py'))],cwd=home,check=True)
 for ext in ('docx','pptx','pdf'):
- assert 'Alpha 123' in st.loadfile('../test.'+ext)
+ assert 'Alpha 123' in st.loadfile(str(home/('test.'+ext)))
  print('PASS',ext)
 assert '&lt;script&gt;' in st.mobile('a','<script>')
 ch=app.direct('GPT')

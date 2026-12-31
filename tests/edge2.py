@@ -120,7 +120,7 @@ with patch.object(mb,'askyesno',return_value=False):button2.invoke()
 assert rec['stage']==None
 with patch.object(mb,'askyesno',return_value=True):button2.invoke()
 assert rec['stage']=='adapter' and rec['provider']=='confirmed'
-with patch.object(automatic,'answer') as ans,patch.object(automatic,'put') as post:
+with patch.object(automatic,'answer',return_value='') as ans,patch.object(automatic,'put') as post:
  app.pump();wait();assert ans.call_count==1 and ans.call_args.args[3]==r['id'] and not post.called
 assert not errors,errors
 print('PASS resume cancel confirm original ID no second upload')
