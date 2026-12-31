@@ -1,6 +1,6 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
-import premium,workbench,delivery,quick
-import mailbox9,login_center,components
+import premium,workbench,delivery,quick,webchat
+import mailbox9,login_center
 import tkinter as tk
 from ui import glyph,art,rounded,bubble as speech
 from tkinter import ttk, messagebox as mb, simpledialog as sd, filedialog
@@ -83,7 +83,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 1.5.2');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 1.5.3');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -631,7 +631,7 @@ class Chat:
   button(head,'작업실',lambda:studio.show(self),GOLD).pack(side='right',padx=4)
   self.title=label(head,d['name'],16,True,anchor='w');self.title.pack(fill='x',pady=(11,0))
   self.sub=label(head,' · '.join(self.names),12,anchor='w');self.sub.pack(fill='x')
-  self.quick_bar=button(w,'간편 연결',lambda:quick.show(self),'#eaf4ff','#15528b',12)
+  self.quick_bar=button(w,'웹 로그인',lambda:webchat.connect(self),'#eaf4ff','#15528b',12)
   self.quick_bar.pack(fill='x',padx=10,pady=(0,4))
   bottom=frame(w);bottom.pack(side='bottom',fill='x',padx=12,pady=10)
   row=frame(bottom);row.pack(side='bottom',fill='x')
@@ -818,9 +818,12 @@ class Chat:
   return 'break'
  def send_now(self):
   if not self.input.get('1.0','end-1c').strip():return 'break'
+  if self.d.get('web153'):
+   webchat.send(self)
+   return 'break'
   if 'quick_targets' not in self.d and not self.d.get('classic152'):
    if any(not quick.mode(self.app,self.d,a) for a in self.names) or self.app.h.get('paused120'):
-    quick.show(self)
+    webchat.connect(self)
     return 'break'
   return self.send()
  def send(self):
@@ -886,7 +889,7 @@ class Chat:
   for w in (self.canvas,self.flow):w.configure(bg=bg)
   if len(self.names)==1:
    a=self.names[0]
-   st=self.app.status_for(a)+(' · 이전 대화 제외' if self.d.get('no_history') else '');self.sub.config(text='●  '+st,fg=premium.color(st))
+   st=('계정 직접 대화' if self.d.get('web153') else self.app.status_for(a))+(' · 이전 대화 제외' if self.d.get('no_history') else '');self.sub.config(text='●  '+st,fg=premium.color(st))
   p=self.flow;clear(p);self.bubbles=[]
   def bubble(t,me,full=None):
    item=speech(p,t,me,GOLD if me else WHITE,FONT)
@@ -927,6 +930,8 @@ class Chat:
    for r in m['targets']:
     a=r['agent'];uid=r['id'];rec=self.app.v.d['sent'].get(uid)
     state=r.get('source') or (rec['state'] if rec else '전달 전')
+    if r.get('web') and not r.get('reply'):
+     state='작성 중…' if uid in getattr(self.app,'previews',{}) else '중단 · '+r.get('failure','다시 질문하세요.')
     if r.get('blocked') and not rec:state='자동 기록 차단 · 내용 검토 필요'
     if rec and not r.get('reply') and state=='기록 완료':
      state='전송됨 · '+('응답 연결 필요' if a in LOCAL and not rec.get('provider') else '회신 대기')
@@ -962,6 +967,19 @@ class Chat:
      action('♥' if r.get('liked') else '♡',like)
      action('답변 복사',lambda x=r:self.copy(x['reply']))
      action('인용',lambda x=r:self.input.insert('insert','['+x['agent']+'] '+x['reply']+'\n'))
+    elif r.get('web'):
+     if uid in getattr(self.app,'previews',{}):
+      live=label(p,'답변 기다리는 중…',14,wraplength=max(200,self.w.winfo_width()-75),justify='left')
+      live.pack(anchor='w',padx=16,pady=6)
+      def update_live(k=uid,item=live):
+       if k not in self.app.previews:return
+       t=self.app.previews[k]
+       if t and t!=item['text']:item.config(text=t)
+       item.after(180,update_live)
+      update_live()
+     else:
+      action('웹 로그인',lambda:webchat.connect(self))
+      action('질문 복사',lambda x=m:self.copy(x['task']))
     elif not rec:
      if a in connectors.CLIENTS or a in LOCAL:action('간편 연결',lambda:quick.show(self))
      action('질문 복사',lambda x=m:self.copy(x['task']))
@@ -990,7 +1008,7 @@ def run_app(v):
  root=tk.Tk();app=App(root,v)
  if '--settings' not in sys.argv and not app.h.get('setup150'):
   def first():
-   components.show(app);app.h['setup150']=True;app.save()
+   app.h['setup150']=True;app.save();app.direct('GPT')
   root.after(500,first)
  if '--settings' in sys.argv:app.config()
  root.mainloop()

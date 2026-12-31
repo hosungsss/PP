@@ -4,15 +4,15 @@ SetCompressor zlib
 
 !include "MUI2.nsh"
 !include "x64.nsh"
-!define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\PpalliPpalli152"
-!define DIR "$LOCALAPPDATA\Programs\PpalliPpalli152"
-Name "빨리빨리 1.5.2 All-in-One Installer"
-OutFile "build\PpalliPpalli-Setup-1.5.2-x64.exe"
+!define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\PpalliPpalli153"
+!define DIR "$LOCALAPPDATA\Programs\PpalliPpalli153"
+Name "빨리빨리 1.5.3 All-in-One Installer"
+OutFile "build\PpalliPpalli-Setup-1.5.3-x64.exe"
 InstallDir "${DIR}"
-VIProductVersion "1.5.2.1"
+VIProductVersion "1.5.3.1"
 VIAddVersionKey "ProductName" "빨리빨리"
 VIAddVersionKey "FileDescription" "빨리빨리 Windows 설치 프로그램"
-VIAddVersionKey "FileVersion" "1.5.2.1"
+VIAddVersionKey "FileVersion" "1.5.3.1"
 VIAddVersionKey "LegalCopyright" "PpalliPpalli"
 !define MUI_ICON "app\Rabbit.ico"
 !define MUI_UNICON "app\Rabbit.ico"
@@ -66,17 +66,17 @@ Section
  StrCmp $0 "0" passed
  fail:
  Call Cleanup
- MessageBox MB_ICONSTOP "설치 점검 실패 ($0). 자세한 내용과 아래 로그를 확인하세요.$\r$\n$TEMP\PpalliPpalli-152-check.log"
+ MessageBox MB_ICONSTOP "설치 점검 실패 ($0). 자세한 내용과 아래 로그를 확인하세요.$\r$\n$TEMP\PpalliPpalli-153-check.log"
  Abort
  passed:
  ClearErrors
  WriteUninstaller "$INSTDIR\Uninstall.exe"
- CreateShortcut "$SMPROGRAMS\빨리빨리 1.5.2.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
- CreateShortcut "$SMPROGRAMS\빨리빨리 설정 1.5.2.lnk" "$INSTDIR\PpalliPpalli.exe" "--settings" "$INSTDIR\Rabbit.ico" 0
- CreateShortcut "$DESKTOP\빨리빨리 1.5.2.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
+ CreateShortcut "$SMPROGRAMS\빨리빨리 1.5.3.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
+ CreateShortcut "$SMPROGRAMS\빨리빨리 설정 1.5.3.lnk" "$INSTDIR\PpalliPpalli.exe" "--settings" "$INSTDIR\Rabbit.ico" 0
+ CreateShortcut "$DESKTOP\빨리빨리 1.5.3.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
  WriteRegStr HKCU "${REG}" "DisplayIcon" "$INSTDIR\Rabbit.ico"
- WriteRegStr HKCU "${REG}" "DisplayName" "빨리빨리 1.5.2 All-in-One Installer"
- WriteRegStr HKCU "${REG}" "DisplayVersion" "1.5.2"
+ WriteRegStr HKCU "${REG}" "DisplayName" "빨리빨리 1.5.3 All-in-One Installer"
+ WriteRegStr HKCU "${REG}" "DisplayVersion" "1.5.3"
  WriteRegStr HKCU "${REG}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${REG}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegDWORD HKCU "${REG}" "NoModify" 1
@@ -87,9 +87,9 @@ SectionEnd
 Section "Uninstall"
  SetShellVarContext current
  StrCpy $INSTDIR "${DIR}"
- Delete "$SMPROGRAMS\빨리빨리 1.5.2.lnk"
- Delete "$SMPROGRAMS\빨리빨리 설정 1.5.2.lnk"
- Delete "$DESKTOP\빨리빨리 1.5.2.lnk"
+ Delete "$SMPROGRAMS\빨리빨리 1.5.3.lnk"
+ Delete "$SMPROGRAMS\빨리빨리 설정 1.5.3.lnk"
+ Delete "$DESKTOP\빨리빨리 1.5.3.lnk"
  !include "remove.nsh"
  Delete "$INSTDIR\Uninstall.exe"
  DeleteRegKey HKCU "${REG}"

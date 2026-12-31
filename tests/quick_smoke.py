@@ -51,7 +51,7 @@ rm=d.room('Test',d.AGENTS)
 app.rooms.append(rm)
 ch=app.open(rm)
 ch.input.insert('1.0','first question')
-ch.send_now()
+quick.show(ch)
 w=ch.quick_window
 spin(.45)
 boxes=[x for x in widgets(w) if isinstance(x,tk.Checkbutton)]

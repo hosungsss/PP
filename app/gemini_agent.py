@@ -45,7 +45,7 @@ def setup(mode):
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(cmd,cwd=tmp,env=env,check=True)
 
-def ask(text):
+def ask(text,preview=None):
     screen(text)
     require(len(text)<=10000 and state()=='configured')
     cmd,env=context()
@@ -54,6 +54,10 @@ def ask(text):
         policy.write_text(POLICY,encoding='utf8')
         args=cmd+['--admin-policy',str(policy),'--allowed-mcp-server-names','relay_none',
                   '--output-format','json','--prompt','Answer only the preceding user text. No tools, file access or commands. Answer in the language of the question.']
+        if preview:
+            import live153
+            args[args.index('--output-format')+1]='stream-json'
+            return live153.run(args,text.encode('utf8'),tmp,env,'Gemini',preview)
         from exchange import LinkError
         try:
             proc=subprocess.run(args,cwd=tmp,env=env,input=text.encode('utf8'),

@@ -25,12 +25,14 @@ def bind(a):
  p=locate(a)
  return dict(path=str(p),sha=fp(p),cli=a)
 def run(binding,name,text):
+ import live153
+ preview=binding.get("_preview")
  screen(text)
  p=Path(binding['path'])
  if binding.get('cli')!=name or not p.is_file() or fp(p)!=binding['sha']:raise LinkError('실행 파일이 변경되었습니다. 자동 응답을 다시 설정하세요.')
  if name=='Gemini':
   require(locate(name)==p)
-  return gemini_agent.ask(text)
+  return gemini_agent.ask(text,preview) if preview else gemini_agent.ask(text)
  keys='PATH HOME USERPROFILE SYSTEMROOT WINDIR COMSPEC PATHEXT TEMP TMP TMPDIR LOCALAPPDATA APPDATA PROGRAMDATA LANG LC_ALL USER USERNAME HOMEDRIVE HOMEPATH CODEX_HOME CLAUDE_CONFIG_DIR'.split()
  env={k:os.environ[k] for k in keys if k in os.environ}
  env['NO_COLOR']='1'
@@ -44,12 +46,15 @@ def run(binding,name,text):
    status=subprocess.run([str(p),'login','status'],input=b'',stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=15,cwd=tmp,env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
    if status.returncode or b'chatgpt' not in status.stdout.lower():raise LinkError('codex login에서 ChatGPT 계정으로 로그인하세요.')
    out=Path(tmp)/'reply.txt'
-   call(['exec','--ignore-user-config','--ephemeral','--skip-git-repo-check','--sandbox','read-only','-c','features.shell_tool=false','--output-last-message',str(out),'-'],msg)
+   args=['exec','--ignore-user-config','--ephemeral','--skip-git-repo-check','--sandbox','read-only','-c','features.shell_tool=false','--output-last-message',str(out),'-']
+   if preview:return live153.run([str(p),*args[:-1],'--json','-'],msg,tmp,env,name,preview,out)
+   call(args,msg)
    require(out.stat().st_size<=400000)
    reply=out.read_text(encoding='utf8').strip()
   else:
    auth=json.loads(call(['auth','status','--json'],timeout=15))
    if not auth.get('loggedIn') or auth.get('authMethod')!='claude.ai':raise LinkError('Claude Code에서 Claude 계정으로 로그인하세요.')
+   if preview:return live153.run([str(p),'-p','--tools','','--strict-mcp-config','--setting-sources','','--no-session-persistence','--output-format','stream-json','--verbose','--include-partial-messages'],msg,tmp,env,name,preview)
    if binding.get('_progress'):return stream_claude(p,msg,tmp,env,binding['_progress'])
    data=json.loads(call(['-p','--tools','','--strict-mcp-config','--setting-sources','','--no-session-persistence','--output-format','json'],msg))
    require(not data.get('is_error'))
