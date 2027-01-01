@@ -34,7 +34,7 @@ jobs:
           PYTHONPATH: .
         run: |
           set -euo pipefail
-          for scenario in window230 window241 stream240 google_smoke group163 flows mcpcheck; do
+          for scenario in window230 window241 intelligent_test edge2 stream240 google_smoke group163 flows mcpcheck; do
             timeout 120 xvfb-run -a python -B "../tests/$scenario.py"
           done
           PP_QA_MODE=drive timeout 120 xvfb-run -a python -B ../tests/flows.py

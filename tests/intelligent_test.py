@@ -80,7 +80,7 @@ for i in range(200):
  group['list'].append(dict(at=now(),task='기록 '+str(i),targets=[]))
 assert wb.find(app.rooms,'분석 결과')[0][1] is m and len(wb.find(app.rooms,'기록'))==100
 app.query.set('세부 분석');wb.search(app);click(root,'선택한 질문 열기');spin(.35)
-assert g.marks[0][0] is m and len(g.marks)==60
+assert g.marks[0][0] is m and len(g.marks)==g.limit==16
 g.render();assert g.marks[0][0] is m
 g.reset_search();assert g.marks[-1][0] is group['list'][-1]
 print('PASS search navigation, bounded pages and return')
