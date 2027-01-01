@@ -4,7 +4,8 @@ umask 077
 cd "$(dirname "$0")"
 src="$PWD"
 dest="$HOME/Applications/PpalliPpalli-2.4.1"
-export PATH="${PP_TEST_PYTHON_DIR:+$PP_TEST_PYTHON_DIR:}/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+if [[ "${PP_INSTALL_CHECK_ONLY:-}" == 1 && -n "${PP_TEST_PYTHON_DIR:-}" ]]; then export PATH="$PP_TEST_PYTHON_DIR:$PATH"; fi
 [[ "$(uname)" == Darwin && "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]] || { echo 'macOS 14 이상이 필요합니다.'; exit 1; }
 if [[ -x "$dest/Start.command" && -f "$dest/.complete" ]]; then exec "$dest/Start.command"; fi
 echo '1/4 설치 파일 확인 중'

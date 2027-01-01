@@ -43,10 +43,16 @@ def windows():
     for name in ('gh','rclone'):
         exe=Path(shutil.which(name))
         if name=='rclone':
-            exe=next(Path('C:/ProgramData/chocolatey/lib/rclone').rglob('rclone.exe'),exe)
+            # Chocolatey's bin/rclone.exe is a relative-path shim, not a portable binary.
+            candidates=list(Path('C:/ProgramData/chocolatey/lib').glob('rclone*/tools/**/rclone.exe'))
+            if len(candidates)!=1:raise RuntimeError('Expected one Chocolatey rclone payload')
+            exe=candidates[0]
         shutil.copy2(exe,app/(name+'.exe'))
         run(app/(name+'.exe'),'version' if name=='rclone' else '--version')
-    run('gcc','-mwindows','-O2',ROOT/'launcher.c','-o',app/'PpalliPpalli.exe')
+    (stage/'rabbit.rc').write_text('1 ICON "app/Rabbit.ico"\n',encoding='ascii')
+    run('windres','rabbit.rc','-O','coff','-o','rabbit.o',cwd=stage)
+    run('gcc','-mwindows','-O2',ROOT/'launcher.c',stage/'rabbit.o','-o',app/'PpalliPpalli.exe')
+    run(runtime/'python.exe','-B','-E','-s','-X','utf8','desktop_check.py',cwd=app)
     with (stage/'remove.nsh').open('w',encoding='utf-8-sig') as f:
         for item in sorted(app.rglob('*'),key=lambda p:-len(p.parts)):
             rel=str(item.relative_to(app)).replace('$','$$')

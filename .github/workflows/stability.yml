@@ -11,10 +11,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install pytest pynacl cryptography filelock pillow pypdf keyring tkinterdnd2 mcp==1.29.0 ruff pyinstaller
@@ -75,7 +75,7 @@ jobs:
           }
           $proc = Start-Process "$dest\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or (Test-Path "$dest\PpalliPpalli.exe")) { throw 'Removal failed' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: preview-${{ runner.os }}
           retention-days: 7
