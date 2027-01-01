@@ -3,8 +3,8 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 src="$PWD"
-dest="$HOME/Applications/PpalliPpalli-2.4.0"
-export PATH="/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+dest="$HOME/Applications/PpalliPpalli-2.4.1"
+export PATH="${PP_TEST_PYTHON_DIR:+$PP_TEST_PYTHON_DIR:}/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 [[ "$(uname)" == Darwin && "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]] || { echo 'macOS 14 이상이 필요합니다.'; exit 1; }
 if [[ -x "$dest/Start.command" && -f "$dest/.complete" ]]; then exec "$dest/Start.command"; fi
 echo '1/4 설치 파일 확인 중'
@@ -35,4 +35,5 @@ echo '4/4 실행 환경 확인 중'
 .venv/bin/python -E -s -B -c 'import desktop,components,keyring.backends.macOS,relay_mcp,pypdf,tkinter;tkinter.Tk().destroy()'
 touch .complete
 echo "설치 완료. 다음 실행은 $dest/Start.command"
+[[ "${PP_INSTALL_CHECK_ONLY:-}" == 1 ]] && exit 0
 exec "$dest/Start.command"

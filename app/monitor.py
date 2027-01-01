@@ -11,7 +11,7 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'2.4.0','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'2.4.1','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -209,10 +209,11 @@ def show(app):
         if table.selection():trial(app,table.selection()[0],w)
     def versions():
         import updater
-        updater.run(w,update)
+        updater.run(w,update,app)
     top=frame(w);top.pack(fill='x',padx=20,pady=6)
     for t,f in [('전체 진단',refresh),('선택 AI 왕복 시험',run),('보고서 저장',export),('회신 확인',app.scan)]:
         button(top,t,f,GOLD if f==run else '#edf1f7').pack(side='left',padx=3)
+    button(top,"백업 열기",lambda:__import__("recovery241").show(app,w),"#edf1f7").pack(side="left",padx=3)
     update=button(top,"버전 확인",versions,"#edf1f7");update.pack(side="left",padx=3)
     button(w,'5개 AI 왕복 시험 · 대상별 승인',lambda:batch(app,w),'#edf1f7').pack(fill='x',padx=22)
     stop=button(w,'',pause,'#ffeadf');stop.pack(fill='x',padx=22,pady=6)

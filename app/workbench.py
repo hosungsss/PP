@@ -28,13 +28,14 @@ def elapsed(rec,now):
     return f'{sec//60}분 {sec%60:02}초' if sec>=60 else f'{sec}초'
 
 def clock(ch):
+    ch.clock_id=None
     now=timestamp()
     for tag,text,rec,uid in ch.timers:
         count=ch.app.live_counts.get(uid)
         progress=f' · {count}자 수신 중' if count else ''
         current=text.replace('응답 대기','수신 중') if getattr(ch.app,'previews',{}).get(uid) else text
         if tag.winfo_exists():tag.configure(text=current+progress+'   ·   '+elapsed(rec,now))
-    ch.clock_id=ch.w.after(1000,lambda:clock(ch))
+    ch.clock_id=ch.w.after(1000,lambda:clock(ch)) if ch.timers else None
 
 def find(rooms,term):
     words=term.casefold().split()
