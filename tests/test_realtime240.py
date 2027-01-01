@@ -38,3 +38,13 @@ def test_polling():
     sent={'x':dict(state='기록 완료'),'y':dict(state='전송 취소'),'z':dict(state='만료')}
     assert rt.waiting(sent,{})
     assert not rt.waiting(sent,{'x':True})
+
+
+def test_search_fields_casefold_and_recency():
+    import workbench
+    msgs=[dict(task='한글',at=f'{i:03d}',image={'name':'사진.png'},
+               targets=[dict(agent='Claude',reply='Straße'),dict(agent='GPT',reply=None)]) for i in range(110)]
+    rooms=[dict(name='연구',list=msgs[::2]),dict(name='연구',list=msgs[1::2])]
+    for query in ('한글','연구','연구 STRASSE','연구 한글 gpt 사진','PNG','claude'):
+        assert [m for _,m in workbench.find(rooms,query)]==msgs[::-1][:100]
+    assert not workbench.find(rooms,'누락')
