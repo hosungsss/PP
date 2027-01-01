@@ -22,3 +22,5 @@ dist/
 .DS_Store
 remove.nsh
 *.egg-info/
+
+soak-*.jsonl
