@@ -48,3 +48,23 @@ def test_search_fields_casefold_and_recency():
     for query in ('한글','연구','연구 STRASSE','연구 한글 gpt 사진','PNG','claude'):
         assert [m for _,m in workbench.find(rooms,query)]==msgs[::-1][:100]
     assert not workbench.find(rooms,'누락')
+
+
+def test_generated_request_id_screening(monkeypatch):
+    import secure
+    import pytest
+    flagged='12345678-1234-4567-8abc-abcdefabcdef'
+    normal='abcdefab-abcd-4abc-8abc-abcdefabcdef'
+    assert secure.valid(flagged)
+    with pytest.raises(ValueError,match='SENSITIVE'):secure.screen('relay_read '+flagged)
+    monkeypatch.setattr(secure.uuid,'uuid4',Mock(side_effect=[flagged,normal]))
+    assert secure.new_id()==normal
+    with pytest.raises(ValueError,match='SENSITIVE'):secure.screen(flagged)
+
+
+def test_native_modal_focus():
+    from desktop import safe_focus
+    window=Mock()
+    window.focus_displayof.side_effect=KeyError('__tk__messagebox')
+    window.focus_get.side_effect=KeyError('__tk__messagebox')
+    assert safe_focus(window,True) is None and safe_focus(window) is None

@@ -19,6 +19,10 @@ HOME=Path.home()/'.ppalli080'
 FONT='Malgun Gothic' if os.name=='nt' else ('Apple SD Gothic Neo' if sys.platform=='darwin' else 'Noto Sans CJK KR')
 WHITE='#ffffff';INK='#192334';GRAY='#677488';GOLD='#ffdc49';BLUE='#e6eff9'
 AGENTS=['피클','뮤즈','Gemini','Claude','GPT','ChatGPT']
+def safe_focus(widget,display=False):
+ try:return widget.focus_displayof() if display else widget.focus_get()
+ except (tk.TclError,KeyError):return None  # Native modal dialogs have no Tkinter wrapper.
+
 def now():return datetime.now(timezone.utc).isoformat()
 def room(label,names):return dict(name=label,created=now(),recipients=names,list=[],draft='')
 def frame(p,bg=None,**kw):return tk.Frame(p,bg=bg or p['bg'],**kw)
@@ -117,7 +121,7 @@ class App(Auto):
   hint=self.hint=label(ent,'친구 검색',13,fg=GRAY)
   hint.bind('<Button-1>',lambda e:ent.focus_set())
   def empty(e=None):
-   if self.query.get() or root.focus_get()==ent:hint.place_forget()
+   if self.query.get() or safe_focus(root)==ent:hint.place_forget()
    else:hint.place(x=0,rely=.5,anchor='w')
   empty();ent.bind('<FocusIn>',empty);ent.bind('<FocusOut>',empty)
   ent.bind('<Escape>',lambda e:(self.query.set(''),root.focus_set()))
@@ -681,7 +685,7 @@ class Chat:
   self.cue=cue=label(t,'메시지를 입력하세요',14,fg=GRAY)
   cue.bind('<Button-1>',lambda e:t.focus_set())
   def hint(e=None):
-   if t.get('1.0','end-1c') or t.focus_get()==t:cue.place_forget()
+   if t.get('1.0','end-1c') or safe_focus(t)==t:cue.place_forget()
    else:cue.place(x=8,y=4)
    if t.edit_modified():
     t.edit_modified(False)
@@ -730,7 +734,7 @@ class Chat:
   self.read_id=None
   if self.frozen or not self.canvas.winfo_ismapped():return
   y=self.canvas.canvasy(0);end=y+self.canvas.winfo_height()
-  focus=self.w.focus_displayof()
+  focus=safe_focus(self.w,True)
   if focus and focus.winfo_toplevel()==self.w and not self.query:
    changed=False
    for r,b in self.answers:
