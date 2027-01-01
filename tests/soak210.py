@@ -10,7 +10,7 @@ def check(path):
     return last['status']
 
 def run(seconds,path):
-    if not 0<seconds<=86400:raise ValueError('duration')
+    if not 0<seconds<=259200:raise ValueError('duration')
     start=time.monotonic()
     with path.open('x',encoding='utf8') as log:
         def emit(status):

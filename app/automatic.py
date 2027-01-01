@@ -8,6 +8,8 @@ from secure import Vault, SigningKey, PrivateKey, enc, require, new_id, unpack, 
 from exchange import Exchange, LinkError
 LOCAL=('피클','뮤즈')
 
+import realtime240
+
 class KeyedLocks:
     """Per-peer / per-room busy locks. Replaces the single global busy flag so several peers can be
     processed at the same time (group rooms) while the same peer never runs two jobs at once."""
@@ -167,7 +169,8 @@ class Auto:
         if getattr(self,'confirming_cancel',False) or self.h.get('paused120') or not self.v.d['route']:return
         d=self.v.d
         now=timestamp()
-        if not d['sent']:return
+        if not realtime240.waiting(d['sent'],d['used']):return
+        newest=0
         active=((r['id'],r) for room in self.rooms for m in room['list'] for r in m['targets']
                 if not r.get('reply') and r['id'] in d['sent'] and r['id'] not in d['used'])
         pending=False
@@ -184,7 +187,9 @@ class Auto:
                     rec.update(state='만료',stage=None);rec.pop('packet',None);self.save();self.repaint()
                 continue
             stage=rec.get('stage')
-            if stage!='post':pending=True
+            if stage!='post':
+                pending=True
+                newest=max(newest,rec['at'])
             if stage not in ('post','adapter') or rec['due']>now:continue
             name=rec['peer']
             key=('peer',name)
@@ -204,7 +209,12 @@ class Auto:
                 import reason160
                 ctrl=reason160.Stop()
                 self.__dict__.setdefault('stops160',{})[uid]=ctrl
-                def count(t,k=uid):self.live_counts[k]=len(t)
+                previews=self.__dict__.setdefault('previews',{})
+                previews[uid]=''
+                def count(t,k=uid,token=ctrl):
+                    if not token.stopped and k in previews:
+                        previews[k]=t
+                        self.live_counts[k]=len(t)
                 count.control=ctrl
                 binding=dict(binding,_preview=count)
             spec=d['route']
@@ -229,6 +239,7 @@ class Auto:
             def finish(error,rec=rec,r=r,stage=stage,uid=uid,spec=spec):
                 ctrl=getattr(self,'stops160',{}).pop(uid,None)
                 self.live_counts.pop(uid,None)
+                getattr(self,'previews',{}).pop(uid,None)
                 if ctrl and ctrl.stopped and not isinstance(error,dict):error='!사용자 중지'
                 if uid in self.v.d['used'] or rec.get('stage')!=stage:return
                 if timestamp()-rec['at']>=86400:
@@ -269,8 +280,9 @@ class Auto:
                 self.v.event('sync_result',uid)
                 self.repaint()
             self.silent=True
-            self.job(work,finish,key=key)
+            if not self.job(work,finish,key=key):
+                finish('#작업 시작 실패 · 다시 시도하세요.')
         if pending and time.monotonic()>=self.nextscan:
+            self.delay=realtime240.interval(now-newest,self.delay)
             self.nextscan=time.monotonic()+self.delay
-            self.delay=min(10,self.delay*2)
             self.scan(True)

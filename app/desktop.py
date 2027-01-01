@@ -1,4 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
+import realtime240
 import premium,workbench,delivery,quick,webchat,fast156,reason160
 import mailbox9,login_center
 import tkinter as tk
@@ -83,7 +84,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 2.3.2');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 2.4.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -265,10 +266,15 @@ class App(Auto):
   def run():
    try:self.done.put((key,ok,fn(),None))
    except BaseException as e:self.done.put((key,ok,None,e))
-  threading.Thread(target=run,daemon=True).start()
+  try:threading.Thread(target=run,daemon=True).start()
+  except RuntimeError:
+   self.locks.release(key)
+   self.status.set("작업 시작 실패")
+   return False
   return True
  def tick(self):
   self.root.after(20 if getattr(self,'previews',{}) else 95,self.tick)
+  realtime240.flush(self)
   while not self.done.empty():
    key,ok,result,error=self.done.get();self.locks.release(key)
    if getattr(self,'unlock_url',None):self.unlock_url();self.unlock_url=None
@@ -971,13 +977,14 @@ class Chat:
     a=r['agent'];uid=r['id'];rec=self.app.v.d['sent'].get(uid)
     state=r.get('source') or (rec['state'] if rec else '전달 전')
     if r.get('web') and not r.get('reply'):
-     state='작성 중…' if uid in getattr(self.app,'previews',{}) else '중단 · '+r.get('failure','다시 질문하세요.')
+     state='응답 대기' if uid in getattr(self.app,'previews',{}) else '중단 · '+r.get('failure','다시 질문하세요.')
     if r.get('blocked') and not rec:state='자동 기록 차단 · 내용 검토 필요'
     if rec and not r.get('reply') and state=='기록 완료':
      state='전송됨 · '+('응답 연결 필요' if a in LOCAL and not rec.get('provider') else '회신 대기')
     if rec and rec.get('plain') and not r.get('reply'):state='GitHub 평문 · '+('예약 회신 대기' if rec['state']=='기록 완료' else rec['state'])
     if 'elapsed155' in r:
      if 'first155' in r:state+=f" · 첫 수신 {r['first155']:.1f}초"
+     if 'paint240' in r:state+=f" · 첫 표시 {r['paint240']:.2f}초"
      state+=f" · {'완료' if r.get('reply') else '중단'} {r['elapsed155']:.1f}초"
     elif rec and r.get('reply'):
      received=self.app.v.d['used'].get(uid,{}).get('received')
@@ -1022,12 +1029,7 @@ class Chat:
       if uid in getattr(self.app,'stops160',{}):action('응답 중지',lambda u=uid:reason160.cancel(self,u))
       live=label(p,'답변 기다리는 중…',14,wraplength=max(200,self.w.winfo_width()-75),justify='left')
       live.pack(anchor='w',padx=16,pady=6)
-      def update_live(k=uid,item=live):
-       if k not in self.app.previews:return
-       t=self.app.previews[k]
-       if t and t!=item['text']:item.config(text=t)
-       item.after(25 if not t else 55,update_live)
-      update_live()
+      realtime240.watch(self.app,uid,live,r)
      else:
       action('웹 로그인',lambda:webchat.connect(self))
       if r.get('partial200'):
@@ -1037,6 +1039,11 @@ class Chat:
       action('진단',lambda:__import__('monitor').show(self.app))
       action('질문 복사',lambda x=m:self.copy(x['task']))
     elif uid in getattr(self.app,'stops160',{}):
+     if uid in getattr(self.app,'previews',{}):
+      label(p,'부분 응답 · 최종 회신 검증 전',12,fg=GRAY).pack(anchor='w',padx=16)
+      live=label(p,'답변 기다리는 중…',14,wraplength=max(200,self.w.winfo_width()-75),justify='left')
+      live.pack(anchor='w',padx=16,pady=6)
+      realtime240.watch(self.app,uid,live,r)
      action('응답 중지',lambda u=uid:reason160.cancel(self,u))
     elif not rec:
      if a in connectors.CLIENTS or a in LOCAL:action('간편 연결',lambda:quick.show(self))

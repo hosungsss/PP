@@ -359,6 +359,7 @@ else:
     if r.get('reply'):break
     app.nextscan=0;app.pump();wait()
    assert r.get('reply')==a+' OK',(a,r,v.d['sent'].get(r['id']))
+   assert r['id'] not in getattr(app,'previews',{})
    assert sum(k.endswith(r['id']+'.json') for k in files)==2
    assert not any('자동 확인'.encode() in raw for raw in files.values())
    print('PASS Enter auto response via simulated CLI',a)

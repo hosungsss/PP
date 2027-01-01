@@ -32,7 +32,8 @@ def clock(ch):
     for tag,text,rec,uid in ch.timers:
         count=ch.app.live_counts.get(uid)
         progress=f' · {count}자 수신 중' if count else ''
-        if tag.winfo_exists():tag.configure(text=text+progress+'   ·   '+elapsed(rec,now))
+        current=text.replace('응답 대기','수신 중') if getattr(ch.app,'previews',{}).get(uid) else text
+        if tag.winfo_exists():tag.configure(text=current+progress+'   ·   '+elapsed(rec,now))
     ch.clock_id=ch.w.after(1000,lambda:clock(ch))
 
 def find(rooms,term):
