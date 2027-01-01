@@ -42,6 +42,7 @@ def probe170(a):
  except subprocess.TimeoutExpired:return 'err','인증 확인 시간 초과 · 네트워크 및 CLI를 확인하세요.'
  except FileNotFoundError:return 'wait','CLI 설치 필요'
  except PermissionError:return 'err','로그인 도구 실행 권한을 확인하세요.'
+ except OSError:return 'err','로그인 도구를 실행하지 못했습니다.'
  except (json.JSONDecodeError,UnicodeError):return 'err','로그인 상태 응답 형식 오류 · CLI 버전을 확인하세요.'
 
 
@@ -51,6 +52,7 @@ def _check(a):
  if a=='Gemini':
   if current:=fast156.agy():
    result=fast156.command(current,['login','--status'],env())
+   if browser155.pending(a):return 'pending','브라우저 인증 진행 중'
    if result.returncode==0:
     browser155.verified(a)
     return 'ok','Antigravity · Google 인증 확인'
@@ -77,6 +79,7 @@ def _check(a):
  if a=='GPT':ok=b'chatgpt' in proc.stdout.lower() and b'not logged' not in proc.stdout.lower()
  else:
   data=json.loads(proc.stdout)
+  if not isinstance(data,dict):return 'err','로그인 상태 응답 형식 오류'
   expires=data.get('expiresAt')
   if type(expires) in (int,float) and expires>0:
    remaining=(expires/1000 if expires>1e12 else expires)-time.time()

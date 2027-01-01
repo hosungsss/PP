@@ -43,6 +43,7 @@ def walk(w):
 for i in range(120):
  ch.d['list'].append(dict(task='로그인',at=d.now(),targets=[dict(agent='GPT',id=secure.new_id(),reply='기록 확인')]))
 wb.insight(ch)
+wb.insight(ch)
 for _ in range(100):
  root.update()
  if any('기록 확인' in x.get('1.0','end') for x in walk(root) if isinstance(x,tk.Text)):break
@@ -53,6 +54,8 @@ sel.current(1)
 with patch.object(wb.mb,'askyesno',return_value=True):
  next(x for x in walk(root) if isinstance(x,tk.Button) and x['text']=='기억 초기화').invoke()
 assert ch.d['cut230']['GPT']==120 and not wb.related(ch.d,'로그인')
+for _ in range(35):root.update();time.sleep(.02)
+assert not any(isinstance(x,wb.ttk.Combobox) and '전체' in x['values'] for x in walk(root))
 assert not errors
 print('PASS background cut')
 root.destroy()

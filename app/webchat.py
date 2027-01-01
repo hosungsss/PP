@@ -136,6 +136,21 @@ def inflight(app,text,names):
     return False
 
 
+def reserve_group(v,posts,text):
+    import mailbox9
+    ids={r['id'] for r in posts}
+    sent=v.d['sent']
+    if len(ids)!=len(posts) or not ids.isdisjoint(sent):return False
+    try:
+        for r in posts:
+            mailbox9.reserve(v,dict(task=text),r,grace=5,defer=True)
+            if r.get('blocked') or r['id'] not in sent:raise ValueError
+    except Exception:
+        for uid in ids:sent.pop(uid,None)
+        return False
+    return True
+
+
 def send(ch,connected_at=None):
     from desktop import now,notify
     app=ch.app
@@ -160,24 +175,24 @@ def send(ch,connected_at=None):
         if len(text)>10000:raise ValueError
         screen(text)
     except ValueError:return mb.showwarning('전송 보류','민감 정보와 질문 길이(최대 10,000자)를 확인하세요.',parent=ch.w)
-    import mailbox9
+    if len(set(mail))!=len(mail) or set(mail).intersection(bindings):
+        return mb.showwarning('전송 보류','한 AI에 두 전송 경로가 지정됐습니다.',parent=ch.w)
     rows=[dict(agent=n,id=new_id(),web=True) for n in bindings]
     for row in rows:reason160.snapshot(ch,row,bindings[row['agent']])
     posts=[dict(agent=n,id=new_id()) for n in mail]
-    for r in posts:
-        mailbox9.reserve(app.v,dict(task=text),r,grace=5,defer=True)
-        if r.get('blocked'):
-            for row in posts:app.v.d['sent'].pop(row['id'],None)
-            return mb.showwarning('전송 보류','질문에 교환 파일 구분자가 있습니다.',parent=ch.w)
+    if not reserve_group(app.v,posts,text):
+        return mb.showwarning('전송 보류','예약을 모두 취소했습니다. 교환 경로와 질문 구분자를 확인하세요.',parent=ch.w)
     msg=dict(task=text,at=now(),targets=rows+posts)
     ch.d['list'].append(msg)
-    ch.d.pop('restored163',None)
+    restored=ch.d.pop('restored163',None)
+    original=ch.input.get('1.0','end-1c')
     ch.input.delete('1.0','end')
     try:app.save()
     except Exception:
         for row in posts:app.v.d['sent'].pop(row['id'],None)
         ch.d['list'].pop()
-        ch.input.insert('1.0',text)
+        if restored:ch.d['restored163']=restored
+        ch.input.insert('1.0',original)
         return mb.showerror('저장 실패','질문을 보내지 않았습니다.',parent=ch.w)
     reason160.consume(ch,rows)
     previews=app.__dict__.setdefault('previews',{})
