@@ -192,14 +192,16 @@ def index230(room,stop=lambda:False):
     from array import array
     docs=[]
     postings=defaultdict(lambda:array('I'))
-    cuts=room.get('cut230',{})
+    cuts=dict(room.get('cut230',{}))
     for i in range(len(room['list'])-1,max(-1,room.get('memory_start',0)-1),-1):
         if stop():return [],{}
         m=room['list'][i]
+        task_terms=None
         for t in m['targets']:
             name=t['agent']
             if i<cuts.get(name,0) or not t.get('reply') or t.get('trial154'):continue
-            terms=sorted(terms230(m['task'])|terms230(t['reply']))[:96]
+            if task_terms is None:task_terms=terms230(m['task'])
+            terms=sorted(task_terms|terms230(t['reply']))[:96]
             for term in terms:postings[term].append(len(docs))
             docs.append((i,name,m['task'],t['reply'],len(terms)))
             if len(docs)>=20000:return docs,postings
@@ -209,13 +211,14 @@ def index230(room,stop=lambda:False):
 def rank230(index,query,agent=None):
     import heapq,math
     docs,postings=index
-    scores={}
+    scores=bytearray(len(docs))
     keys=terms230(query[:300])
     for key in keys:
         for j in postings.get(key,()):
-            if not agent or docs[j][1]==agent:scores[j]=scores.get(j,0)+1
+            if not agent or docs[j][1]==agent:scores[j]+=1
     def hits():
-        for j,count in scores.items():
+        for j,count in enumerate(scores):
+            if not count:continue
             i,name,q,a,size=docs[j]
             yield count/math.sqrt(size*len(keys)),i,name,q[:300],a[:800]
     return heapq.nlargest(5,hits(),key=lambda r:r[:2])

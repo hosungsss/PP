@@ -1,5 +1,5 @@
 """Explicitly opted-in private GitHub text mailboxes. Never mark replies signed."""
-import base64,datetime
+import base64,datetime,subprocess
 from secure import valid,require,screen,digest,timestamp,review_reply,warn_block
 from exchange import gh_api,LinkError
 import context
@@ -67,6 +67,6 @@ def scan(e,d,ids):
    warn=warn_block(screened.flags)
    if warn:item['warn']=warn
    result.append(item)
-  except LinkError:d.setdefault('mail_errors',[]).append(uid)
+  except (LinkError,OSError,subprocess.TimeoutExpired):d.setdefault('mail_errors',[]).append(uid)
   except Exception:d.setdefault('invalid_mail',[]).append(uid)
  return result

@@ -60,7 +60,8 @@ def wait():
  assert not app.busy
  assert not errors,errors
 def shot(w,name):
- w.lift();root.update();subprocess.run(['import','-window',str(w.winfo_id()),str(home/(name+'.png'))],timeout=6)
+ from capture232 import capture
+ w.lift();root.update();capture(w,home/(name+'.png'))
 shot(root,'friends')
 assert all(b['image'] for b in app.nav.values())
 app.nav['친구'].event_generate('<Enter>');root.update();time.sleep(.4);root.update();assert app.nav['친구'].tip

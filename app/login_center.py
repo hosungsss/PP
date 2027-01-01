@@ -20,7 +20,10 @@ def health():
  with _lock170:return {n:dict(v) for n,v in _health170.items()}
 
 def check(a):
+ before=browser155.generation(a)
  result=probe170(a)
+ if before!=browser155.generation(a):
+  return ('pending','브라우저 인증 진행 중') if browser155.pending(a) else ('info','인증 상태 변경 · 다시 확인하세요.')
  if a in ('GPT','Gemini','Claude'):
   with _lock170:
    h=_health170.setdefault(a,dict(checks=0,verified=0,interruptions=0,recovered=0,state='new'))

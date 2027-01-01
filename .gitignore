@@ -24,3 +24,4 @@ remove.nsh
 *.egg-info/
 
 soak-*.jsonl
+/PPCheck.spec

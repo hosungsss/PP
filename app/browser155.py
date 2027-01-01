@@ -5,6 +5,11 @@ from exchange import LinkError
 
 _lock=threading.Lock()
 _active=set()
+_epoch={}
+
+def generation(name):
+    with _lock:return _epoch.get(name,0)
+
 _failed=set()
 _google=False
 _until=0
@@ -135,6 +140,7 @@ def start(name,env,manual=False):
         if name in _active:return '이미 브라우저 인증이 진행 중입니다.'
         if _sending.get(name):raise LinkError('답변이 끝난 후 계정을 변경하세요.')
         _active.add(name)
+        _epoch[name]=_epoch.get(name,0)+1
         _failed.discard(name)
         _errors.pop(name,None)
     def work():
@@ -153,6 +159,7 @@ def start(name,env,manual=False):
         finally:
             with _lock:
                 _active.discard(name)
+                _epoch[name]=_epoch.get(name,0)+1
                 if not success:
                     _failed.add(name)
                     _errors[name]=reason
@@ -160,6 +167,11 @@ def start(name,env,manual=False):
                     _google=bool(success and not current)
                     _stamp=legacy_stamp() if _google else None
                     _until=time.monotonic()+3600 if _google else 0
-    threading.Thread(target=work,daemon=True).start()
+    try:threading.Thread(target=work,daemon=True).start()
+    except RuntimeError:
+        with _lock:
+            _active.discard(name)
+            _epoch[name]+=1
+        raise LinkError('인증 작업을 시작하지 못했습니다. 다시 시도하세요.') from None
     if manual:return '별도 Google CLI 창에서 인증 후 새로고침하세요.'
     return '기본 브라우저에서 '+{'GPT':'ChatGPT','Claude':'Claude','Gemini':'Google'}[name]+' 인증을 완료하세요.'

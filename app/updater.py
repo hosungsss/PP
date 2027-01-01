@@ -5,7 +5,7 @@ from tkinter import messagebox as mb
 from exchange import gh_api,binary
 from secure import require
 REPO='repos/hosungsss/PP/releases/'
-CURRENT=(2,3,1)
+CURRENT=(2,3,2)
 
 def select(rel,mac,linux=False):
     if not rel:return None
@@ -64,12 +64,13 @@ def run(w,btn):
         btn.config(state='disabled',text=text)
         threading.Thread(target=worker,daemon=True).start();poll()
     def offer(a):
-        if not a:return mb.showinfo('버전 확인','현재 2.3.1 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
+        if not a:return mb.showinfo('버전 확인','현재 2.3.2 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
         if not mb.askyesno('업데이트',a['name']+'\nGitHub hosungsss/PP에서 내려받아 SHA-256을 확인할까요?',parent=w):return
         def launch(path):
             action='Finder에서 압축 파일을 표시할까요? 압축을 풀고 기존 앱 종료 후 Install.command를 실행하세요.' if mac else '설치 프로그램을 실행할까요? 설치를 진행하기 전에 트레이에서 기존 앱을 종료하세요.'
             if linux:
-                verify(path,a)
+                try:verify(path,a)
+                except (OSError,ValueError):return mb.showerror("업데이트","다운로드 파일이 변경되었거나 없어졌습니다. 설치하지 마세요.",parent=w)
                 return mb.showinfo('파일 검증 완료',str(path)+'\n백업 후 새 폴더에 압축을 풀고 Install.sh를 확인하세요.',parent=w)
             if not mb.askyesno('파일 검증 완료',str(path)+'\n릴리스의 해시와 일치합니다. 게시자 서명은 별도로 확인하세요.\n'+action,parent=w):return
             try:
