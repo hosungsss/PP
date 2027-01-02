@@ -3,9 +3,15 @@ from pathlib import Path
 import json,os,subprocess,sys,time,uuid
 
 def check(path):
+    try:return _status(path)
+    except (OSError,ValueError,KeyError,TypeError):return "INVALID"
+
+def _status(path):
     entries=[json.loads(line) for line in path.read_text().splitlines()]
     if not entries:return 'EMPTY'
     last=entries[-1]
+    if any(a['status']!='RUNNING' or not 0<=b['at']-a['at']<=45 or b['target']!=a['target'] or b['elapsed']<a['elapsed'] for a,b in zip(entries,entries[1:])):return 'INTERRUPTED'
+    if last['status']=='PASS' and (last['elapsed']<last['target'] or entries[0]['status']!='RUNNING'):return 'INVALID'
     if last['status']=='RUNNING' and time.time()-last['at']>45:return 'STALE'
     return last['status']
 
@@ -37,7 +43,10 @@ def run(seconds,path):
         emit('PASS')
 
 if __name__=='__main__':
-    if sys.argv[1]=='check':print(check(Path(sys.argv[2])))
+    if sys.argv[1]=='check':
+        result=check(Path(sys.argv[2]))
+        print(result)
+        sys.exit(0 if result=='PASS' else 1)
     else:
         dest=Path('soak-'+uuid.uuid4().hex+'.jsonl')
         print(dest.resolve(),flush=True)

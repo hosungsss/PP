@@ -15,8 +15,13 @@ def test_restore(tmp_path,device_store):
     v.d['sent'][uid]=dict(peer='GPT',stage='post',at=secure.timestamp(),state='전송 대기',packet='old')
     v.put_history(h)
     app=SimpleNamespace(v=v,busy=False,installing=False,worker=SimpleNamespace(child=None),save=Mock())
+    h['github_readable']={'피클':True,'뮤즈':True}
+    room['group_mail']=['피클','뮤즈']
+    v.put_history(h)
     src=recovery241.snapshot(app)
     checksum=hashlib.sha256(src.read_bytes()).digest()
+    h['github_readable']={}
+    room['group_mail']=[]
     room['draft']='new draft'
     h['notes']=[]
     v.put_history(h)
@@ -29,6 +34,8 @@ def test_restore(tmp_path,device_store):
     v=storage.open_owner(path)
     assert recovery241.read_history(v,rollback)[0]['draft']=='new draft'
     assert v.d['history']['data'][0]['draft']=='original draft'
+    assert not v.d['history']['github_readable']
+    assert not v.d['history']['data'][0].get('group_mail')
     assert v.d['history']['notes']==['saved'] and v.d['history']['paused120']
     assert v.d['history']['data'][0]['list']==[msg]
     assert v.d['sent'][uid]['stage'] is None and 'packet' not in v.d['sent'][uid]

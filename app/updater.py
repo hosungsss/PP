@@ -5,7 +5,7 @@ from tkinter import messagebox as mb
 from exchange import gh_api,binary
 from secure import require
 REPO='repos/hosungsss/PP/releases/'
-CURRENT=(2,4,2)
+CURRENT=(2,4,3)
 
 def select(rel,mac,linux=False):
     if not rel:return None
@@ -68,7 +68,7 @@ def run(w,btn,app):
             return mb.showerror('업데이트','작업을 시작할 수 없습니다.',parent=w)
         poll()
     def offer(a):
-        if not a:return mb.showinfo('버전 확인','현재 2.4.2 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
+        if not a:return mb.showinfo('버전 확인','현재 2.4.3 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
         if not mb.askyesno('업데이트',a['name']+'\nGitHub hosungsss/PP에서 내려받아 SHA-256을 확인할까요?',parent=w):return
         def launch(path):
             import recovery241
