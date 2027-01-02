@@ -37,6 +37,7 @@ duration=int(sys.argv[1]) if len(sys.argv)>1 else 86400
 assert 0<duration<=259200
 tracemalloc.start()
 ch=app.direct('GPT')
+cpu_start=time.process_time()
 started=time.monotonic()
 i=0
 while time.monotonic()-started<duration:
@@ -45,6 +46,7 @@ while time.monotonic()-started<duration:
   monitor.stats(app)
  if i%300==0:
   gc.collect()
+  if i:print('CPU seconds',round(time.process_time()-cpu_start,4),flush=True)
   assert not getattr(app,'visible240',None)
   if Path('/proc/self/status').is_file():
    print(next(line for line in Path('/proc/self/status').read_text().splitlines() if line.startswith('VmRSS:')),flush=True)

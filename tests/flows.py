@@ -140,7 +140,7 @@ with ExitStack() as ctx:
  click(x.w,'⋯');assert not x.d['pinned']
  index[0]=1;click(x.w,'⋯');assert x.d['name']=='검증'
  index[0]=2;click(x.w,'⋯');assert x.d['sky']=='mint'
- x.d['list']*=61;x.render();root.update();click(x.w,'이전 메시지 보기');assert x.limit==120
+ x.d['list']*=61;x.render();root.update();click(x.w,'이전 메시지 보기');assert len(x.marks)<=x.limit and x.page_msg is not None
  index[0]=3;click(x.w,'⋯');assert x.d not in app.rooms
  print('PASS group, request, copy, reply, search, reaction, quote, emoji, history, pin, rename, tone, delete')
  import login_center as lc

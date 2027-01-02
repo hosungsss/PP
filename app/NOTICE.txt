@@ -1,6 +1,3 @@
-PpalliPpalli v2.4.0 Windows x64
-CPython 3.12.16 | python-build-standalone 20261215 | https://github.com/astral-sh/python-build-standalone
-See runtime/LICENSE.txt and runtime/Lib/site-packages/*dist-info for license information.
-
-GitHub CLI 2.108.0 (cli-LICENSE.txt)
-rclone 1.76.1 (rclone-LICENSE.txt)
+PpalliPpalli v2.4.1 Preview
+Windows build uses CPython 3.12. See runtime/LICENSE.txt and runtime/Lib/site-packages/*dist-info.
+GitHub CLI (cli-LICENSE.txt) and rclone (rclone-LICENSE.txt) are included in Windows test builds.
