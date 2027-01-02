@@ -74,6 +74,14 @@ ch.canvas.event_generate('<MouseWheel>',delta=-120)
 spin(.25)
 assert ch.page_start==51 and len(ch.marks)==16,ch.page_start
 assert not errors
+# Simulate input during the layout pause. One queued move must be applied.
+ch.canvas.yview_moveto(0)
+ch.frozen=True
+ch.slide(-1)
+assert ch.pending_edge==-1
+ch.settle()
+spin(.55)
+assert ch.page_start==43 and ch.pending_edge is None
 print('PASS bidirectional wheel, preserved anchor and bounded rows')
 text='# 제목\n```\n1+1\n```\n|a|b|'
 premium.reader(ch,text)

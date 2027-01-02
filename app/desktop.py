@@ -727,7 +727,7 @@ class Chat:
    if not self.frozen:self.follow=float(b)>=.995
    self.schedule_read()
   self.canvas.config(yscrollcommand=scroll)
-  self.edge_id=None
+  self.edge_id=None;self.pending_edge=None
   self.canvas.edge242=self.slide
   def drag(*args):
    before=self.canvas.yview()[0]
@@ -740,10 +740,13 @@ class Chat:
   premium.enable_drop(self)
   self.focus_msg=self.page_msg=None;self.clock_id=None;self.render()
  def slide(self,direction):
-  if self.frozen or self.edge_id or not self.marks:return
+  if self.edge_id or not self.marks:return
   lo,hi=self.canvas.yview()
   if direction<0 and (lo>.06 or self.page_start==0):return
   if direction>0 and (hi<.94 or self.page_end==len(self.page_rows)):return
+  if self.frozen:
+   self.pending_edge=direction
+   return
   def shift():
    self.edge_id=None
    if self.frozen or not self.marks:return
@@ -751,6 +754,11 @@ class Chat:
    visible=next(((m,b) for m,b in reversed(self.marks) if b.winfo_y()<=y),self.marks[0])
    key,mark=visible
    idx=next(i for i,(m,b) in enumerate(self.marks) if m is key)
+   if direction>0 and idx==0:
+    # A very tall viewport can fit the entire window; advance even without a scroll range.
+    key,mark=self.marks[-1]
+    idx=len(self.marks)-1
+    y=mark.winfo_y()
    start=view241.shift(self.page_start,len(self.page_rows),idx,direction,self.limit)
    if start==self.page_start:return
    self.page_msg=self.page_rows[start] if start+self.limit<len(self.page_rows) else None
@@ -818,8 +826,13 @@ class Chat:
    elif self.follow:c.yview_moveto(1)
    self.jump=None;self.anchor=None;self.frozen=False
    self.follow=c.yview()[1]>=.995;self.schedule_read()
+   if self.pending_edge:
+    direction=self.pending_edge;self.pending_edge=None
+    c.yview_moveto(0 if direction<0 else 1)
+    self.slide(direction)
   # Start the quiet period only after Tk has processed pending geometry changes.
-  def laid_out():self.scroll_id=self.w.after(45,finish)
+  def laid_out():
+   self.scroll_id=self.w.after(12,finish) if self.anchor else self.w.after(45,finish)
   self.scroll_id=self.w.after_idle(laid_out)
  def resize(self,e):
   self.settle()
@@ -962,6 +975,7 @@ class Chat:
   if gemini_agent.state()!='configured':return self.app.config('AI 연결','Gemini')
   self.app.worker.start(dict(id=r['id']));self.app.status.set('Gemini 처리 중 · 승인 창을 확인하세요.')
  def render(self,q=None):
+  self.pending_edge=None
   if self.edge_id:self.w.after_cancel(self.edge_id);self.edge_id=None
   self.quick_bar.config(text=quick.banner(self))
   if q is not None:self.query=q
