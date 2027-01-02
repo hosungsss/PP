@@ -76,6 +76,7 @@ def search(app):
     def refresh():
         nonlocal pending
         pending=None
+        if entry.get().strip() and hasattr(app.v,'expand_all'):app.v.expand_all()
         rows[:]=find(app.rooms,entry.get());box.delete(0,'end')
         for room,msg in rows:
             box.insert('end',msg['at'][:10]+'   '+room['name']+'   ·   '+' '.join(msg['task'][:90].split()))
@@ -269,6 +270,7 @@ def stamp230(room):
 
 
 def insight(ch,msg=None):
+    if hasattr(ch.app.v,'earlier'):ch.app.v.earlier(ch.d,ch.app.v.remaining(ch.d))
     from desktop import popup,label,button,frame,GOLD
     w=popup(ch.w,'대화 연구실','700x580')
     label(w,'로컬 분석 · 초안은 직접 전송할 때만 공유됩니다',14,True).pack(pady=10)

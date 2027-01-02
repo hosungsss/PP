@@ -25,7 +25,7 @@ def run(seconds,path):
             log.flush()
             os.fsync(log.fileno())
         emit('RUNNING')
-        with subprocess.Popen([sys.executable,'-B',str(Path(__file__).with_name('soak200.py')),str(seconds),str(pulse)]) as proc:
+        with subprocess.Popen([sys.executable,'-B','-s','-X','utf8',str(Path(__file__).with_name('soak200.py')),str(seconds),str(pulse)]) as proc:
             try:
                 while proc.poll() is None:
                     if time.monotonic()-start>seconds+90:raise TimeoutError

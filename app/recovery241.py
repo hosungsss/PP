@@ -34,9 +34,12 @@ def snapshot(app):
             tmp.unlink(missing_ok=True)
             raise
     try:
+        verified=json.loads(tmp.read_bytes())
+        secure.require(verified['header']==v.h)
+        secure.require(secure.recover(v.key,verified['blob'],secure.dump(v.h))==secure.dump(v.d))
         expected=json.loads(secure.dump((v.d.get('history') or {}).get('data',[])))
         secure.require(read_history(v,tmp)==expected)
-        target=root/('snapshot-2.5.0-'+secure.new_id()+'.vault')
+        target=root/('snapshot-2.5.1-'+secure.new_id()+'.vault')
         os.replace(tmp,target)
         return target
     finally:

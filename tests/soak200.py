@@ -24,6 +24,9 @@ secure.device=fake
 import storage
 (home/'test').mkdir();v=storage.open_owner(home/'test/Owner.vault')
 root=tk.Tk()
+if os.name=='nt':
+ import rabbit_tray
+ rabbit_tray.Tray=lambda:None
 app=App(root,v)
 errors=[]
 def fail(t,e,tb):

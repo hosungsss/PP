@@ -1,18 +1,18 @@
-Unicode true
+﻿Unicode true
 RequestExecutionLevel user
 SetCompressor zlib
 
 !include "MUI2.nsh"
 !include "x64.nsh"
-!define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\PpalliPpalli250"
-!define DIR "$LOCALAPPDATA\Programs\PpalliPpalli250"
-Name "빨리빨리 2.5.0 All-in-One Installer"
-OutFile "build\PpalliPpalli-Setup-2.5.0-x64.exe"
+!define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\PpalliPpalli251"
+!define DIR "$LOCALAPPDATA\Programs\PpalliPpalli251"
+Name "빨리빨리 2.5.1 All-in-One Installer"
+OutFile "build\PpalliPpalli-Setup-2.5.1-x64.exe"
 InstallDir "${DIR}"
-VIProductVersion "2.5.0.1"
+VIProductVersion "2.5.1.1"
 VIAddVersionKey "ProductName" "빨리빨리"
 VIAddVersionKey "FileDescription" "빨리빨리 Windows 설치 프로그램"
-VIAddVersionKey "FileVersion" "2.5.0.1"
+VIAddVersionKey "FileVersion" "2.5.1.1"
 VIAddVersionKey "LegalCopyright" "PpalliPpalli"
 !define MUI_ICON "app\Rabbit.ico"
 !define MUI_UNICON "app\Rabbit.ico"
@@ -66,6 +66,15 @@ Section
  StrCmp $0 "0" passed
  fail:
  Call Cleanup
+ IfFileExists "$LOCALAPPDATA\Programs\PpalliPpalli250\PpalliPpalli.exe" 0 +3
+ CreateShortcut "$DESKTOP\빨리빨리 2.5.0 복구.lnk" "$LOCALAPPDATA\Programs\PpalliPpalli250\PpalliPpalli.exe"
+ Goto recovery_done
+ IfFileExists "$LOCALAPPDATA\Programs\PpalliPpalli243\PpalliPpalli.exe" 0 +3
+ CreateShortcut "$DESKTOP\빨리빨리 2.4.3 복구.lnk" "$LOCALAPPDATA\Programs\PpalliPpalli243\PpalliPpalli.exe"
+ Goto recovery_done
+ IfFileExists "$LOCALAPPDATA\Programs\PpalliPpalli242\PpalliPpalli.exe" 0 +3
+ CreateShortcut "$DESKTOP\빨리빨리 2.4.2 복구.lnk" "$LOCALAPPDATA\Programs\PpalliPpalli242\PpalliPpalli.exe"
+ Goto recovery_done
  IfFileExists "$LOCALAPPDATA\Programs\PpalliPpalli241\PpalliPpalli.exe" 0 +3
  CreateShortcut "$DESKTOP\빨리빨리 2.4.1 복구.lnk" "$LOCALAPPDATA\Programs\PpalliPpalli241\PpalliPpalli.exe"
  Goto recovery_done
@@ -78,7 +87,7 @@ Section
  IfFileExists "$LOCALAPPDATA\Programs\PpalliPpalli231\PpalliPpalli.exe" 0 +2
  CreateShortcut "$DESKTOP\빨리빨리 2.3.1 복구.lnk" "$LOCALAPPDATA\Programs\PpalliPpalli231\PpalliPpalli.exe"
  recovery_done:
- MessageBox MB_ICONSTOP "설치 점검 실패 ($0). 자세한 내용과 아래 로그를 확인하세요.$\r$\n$TEMP\PpalliPpalli-250-check.log"
+ MessageBox MB_ICONSTOP "설치 점검 실패 ($0). 자세한 내용과 아래 로그를 확인하세요.$\r$\n$TEMP\PpalliPpalli-251-check.log"
  Abort
  passed:
  ClearErrors
@@ -87,12 +96,13 @@ Section
  IfErrors 0 +3
  Delete "$INSTDIR\Uninstall.exe"
  Goto fail
- CreateShortcut "$SMPROGRAMS\빨리빨리 2.5.0.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
- CreateShortcut "$SMPROGRAMS\빨리빨리 설정 2.5.0.lnk" "$INSTDIR\PpalliPpalli.exe" "--settings" "$INSTDIR\Rabbit.ico" 0
- CreateShortcut "$DESKTOP\빨리빨리 2.5.0.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
+ CreateShortcut "$SMPROGRAMS\빨리빨리 2.5.1.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
+ CreateShortcut "$SMPROGRAMS\빨리빨리 72시간 검사 2.5.1.lnk" "$INSTDIR\Run-72h.cmd"
+ CreateShortcut "$SMPROGRAMS\빨리빨리 설정 2.5.1.lnk" "$INSTDIR\PpalliPpalli.exe" "--settings" "$INSTDIR\Rabbit.ico" 0
+ CreateShortcut "$DESKTOP\빨리빨리 2.5.1.lnk" "$INSTDIR\PpalliPpalli.exe" "" "$INSTDIR\Rabbit.ico" 0
  WriteRegStr HKCU "${REG}" "DisplayIcon" "$INSTDIR\Rabbit.ico"
- WriteRegStr HKCU "${REG}" "DisplayName" "빨리빨리 2.5.0 All-in-One Installer"
- WriteRegStr HKCU "${REG}" "DisplayVersion" "2.5.0"
+ WriteRegStr HKCU "${REG}" "DisplayName" "빨리빨리 2.5.1 All-in-One Installer"
+ WriteRegStr HKCU "${REG}" "DisplayVersion" "2.5.1"
  WriteRegStr HKCU "${REG}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${REG}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegDWORD HKCU "${REG}" "NoModify" 1
@@ -103,9 +113,10 @@ SectionEnd
 Section "Uninstall"
  SetShellVarContext current
  StrCpy $INSTDIR "${DIR}"
- Delete "$SMPROGRAMS\빨리빨리 2.5.0.lnk"
- Delete "$SMPROGRAMS\빨리빨리 설정 2.5.0.lnk"
- Delete "$DESKTOP\빨리빨리 2.5.0.lnk"
+ Delete "$SMPROGRAMS\빨리빨리 2.5.1.lnk"
+ Delete "$SMPROGRAMS\빨리빨리 72시간 검사 2.5.1.lnk"
+ Delete "$SMPROGRAMS\빨리빨리 설정 2.5.1.lnk"
+ Delete "$DESKTOP\빨리빨리 2.5.1.lnk"
  !include "remove.nsh"
  Delete "$INSTDIR\Uninstall.exe"
  DeleteRegKey HKCU "${REG}"

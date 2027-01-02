@@ -11,7 +11,7 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'2.5.0','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'2.5.1','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -205,7 +205,7 @@ def show(app):
         if not data or running:return mb.showinfo('보고서','진단이 완료된 후 저장하세요.',parent=w)
         path=filedialog.asksaveasfilename(parent=w,defaultextension='.json',initialfile='PP-diagnostics.json')
         if path:
-            try:Path(path).write_text(json.dumps(dict(data,agents=stats(app),sessions=login_center.health()),ensure_ascii=False,indent=2),encoding='utf8')
+            try:Path(path).write_text(json.dumps(dict(data,agents=stats(app),sessions=login_center.health(),runtime=__import__('health251').summary(app)),ensure_ascii=False,indent=2),encoding='utf8')
             except OSError:mb.showerror('저장 실패','저장 권한을 확인하세요.',parent=w)
     def run():
         if table.selection():trial(app,table.selection()[0],w)
@@ -257,6 +257,10 @@ def show(app):
                 if r['dispatchP95ms'] is not None:sample+=f" · 작업 시작 P95 {r['dispatchP95ms']}ms"
                 if r['provider250']:sample+=f" · 작업 시작→완료 {r['provider250'][-1]}초"
                 if r['displaySamples']:sample+=f" · 부분 수신→표시 P95 {r['displayP95ms']}ms ({r['displaySamples']}건)"
+                last=__import__('health251').summary(app)['timings'].get(n,{})
+                if 'uploadMs251' in last:
+                    wait=last.get('responseSec251','—')
+                    sample+=f" · 전송 대기 {last.get('queueSec251','—')}초 · 업로드 {last['uploadMs251']}ms · 회신 대기 {wait}초"
                 recovery=f"인증 확인 복구 {h.get('recovered',0)}/{h.get('interruptions',0)}"
                 metrics.config(text=f"{n} 직접 응답 성공률 {pct} ({r['directSuccess']}/{r['directCompleted']}) · 연결부터 첫 답변 평균 {delay} · 실패 {reasons}\n{sample} · {recovery}")
             times=f"{r['firstP95']} / {r['completedP95']}" if r['completedSamples'] else '—'
@@ -289,6 +293,7 @@ def attach(ch):
     ch.input.insert('end','\n'+text)
 
 def archive(ch):
+    if hasattr(ch.app.v,'expand_all'):ch.app.v.expand_all()
     from desktop import popup,button,frame
     from tkinter.scrolledtext import ScrolledText
     w=popup(ch.w,'대화 검색과 답변 비교','720x560')

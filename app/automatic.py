@@ -159,7 +159,8 @@ class Auto:
 
     @pp_ops.measured("pump")
     def pump(self):
-        self.root.after(700,self.pump)
+        delay=700 if self.tray or (self.v.d['route'] and not self.h.get('paused120')) else 1800
+        self.root.after(delay,self.pump)
         if self.tray:
             op=self.tray.action()
             if op:
@@ -218,6 +219,8 @@ class Auto:
                 count.control=ctrl
                 binding=dict(binding,_preview=count)
             spec=d['route']
+            begun=time.monotonic()
+            if stage=='post':rec['queueSec251']=max(0,now-rec['at'])
             rec['tries']+=1
             rec['state']='답변 처리 중' if stage=='adapter' else ('재전송 중' if rec['tries']>1 else '전송 중')
             self.v.event('attempt',uid)
@@ -236,7 +239,8 @@ class Auto:
                         return '!'+(pp_ops.HELP[code] if code=='auth' else str(err))
                     if code in ('full','auth'):return '#'+pp_ops.HELP[code]
                     return str(err) if code=='error' and isinstance(err,LinkError) else pp_ops.HELP[code]
-            def finish(error,rec=rec,r=r,stage=stage,uid=uid,spec=spec):
+            def finish(error,rec=rec,r=r,stage=stage,uid=uid,spec=spec,begun=begun):
+                if stage=='post':rec['uploadMs251']=round(1000*(time.monotonic()-begun))
                 ctrl=getattr(self,'stops160',{}).pop(uid,None)
                 self.live_counts.pop(uid,None)
                 getattr(self,'previews',{}).pop(uid,None)
@@ -275,6 +279,7 @@ class Auto:
                 else:
                     rec.pop('packet',None)
                     r['sent']=True
+                    if stage=='post':rec['uploaded251']=timestamp()
                     rec.update(state='기록 완료',tries=0,due=0,stage='adapter' if stage=='post' and rec.get('provider') else None)
                     self.delay=3;self.nextscan=min(self.nextscan,time.monotonic()+1)
                 self.v.event('sync_result',uid)

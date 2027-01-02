@@ -124,6 +124,8 @@ class Store:
         self.d = None
         self.sent_ttl = SENT_TTL
         self.used_ttl = USED_TTL
+        self._cold = {}
+        self._frontier = {}
         self._room_keys = {}       # id(room dict) -> room_key
         self._room_sig = {}        # room_key -> (created, name)
         self._meta_digest = None
@@ -197,7 +199,7 @@ class Store:
             raise
 
     @classmethod
-    def open(cls, path, *, migrate_from=None, clock=None, prune_on_open=True):
+    def open(cls, path, *, migrate_from=None, clock=None, prune_on_open=True, paged=False):
         path = Path(path)
         if not path.exists():
             if migrate_from is None:
@@ -223,7 +225,7 @@ class Store:
             if conn.execute('PRAGMA quick_check(1)').fetchone()!=('ok',) or conn.execute('PRAGMA foreign_key_check').fetchone():
                 raise StorageError('INTEGRITY_CHECK')
             store._detect_fts()
-            store._load()
+            store._load(paged)
             if prune_on_open:
                 store.prune(force=True)
             return store
@@ -246,7 +248,7 @@ class Store:
     @contextlib.contextmanager
     def _tx(self):
         from copy import copy
-        keys = ('_room_keys','_room_sig','_meta_digest','_sent_snap','_used_snap',
+        keys = ('_cold','_frontier','_room_keys','_room_sig','_meta_digest','_sent_snap','_used_snap',
                 '_room_snap','_msg_snap','_target_snap','_claimed','last_stats')
         before = {k: copy(getattr(self,k)) for k in keys}
         self.conn.execute('BEGIN IMMEDIATE')
@@ -279,6 +281,7 @@ class Store:
 
     def backup_dict(self):
         """Legacy Vault-compatible encrypted backup of the full current state."""
+        self.expand_all()
         payload = dict(self.d)
         payload['audit'] = [list(x) for x in (self.d.get('audit') or [])]
         return dict(header=self.h, blob=secure.protect(self.key, dump(payload), dump(self.h)))
@@ -312,7 +315,7 @@ class Store:
     def _meta_payload(self):
         state = {k: v for k, v in self.d.items() if k not in ('history', 'audit', 'sent', 'used')}
         history = self.d.get('history')
-        return dict(state=state,
+        return dict(state=state, settled251=self._frontier,
                     history_kind=None if history is None else ('dict' if isinstance(history, dict) else 'other'),
                     history_data=bool(isinstance(history, dict) and 'data' in history),
                     history_extra={k: v for k, v in history.items() if k != 'data'} if isinstance(history, dict) else {})
@@ -439,6 +442,7 @@ class Store:
         history = self.d.get('history')
         rooms = (history or {}).get('data') or []
         live = set()
+        self._frontier = {}
         previous_targets = {}
         for tkey in self._target_snap:
             previous_targets.setdefault(tkey[:2], []).append(tkey)
@@ -455,7 +459,16 @@ class Store:
                 self._room_snap[rk] = (pos, h)
                 stats['rooms'] += 1
             msgs = room.get('list') or []
-            for idx, m in enumerate(msgs):
+            offset=self._cold.get(rk,0)
+            stop=offset
+            if not room.get('memory_start') and not room.get('cut230'):
+                for i in range(max(0,len(msgs)-128)):
+                    targets=msgs[i].get('targets',[])
+                    if not targets or any(not t.get('reply') or t.get('unread') for t in targets):break
+                    stop+=1
+            else:require(not offset)
+            if stop>=512:self._frontier[rk]=stop
+            for idx, m in enumerate(msgs,offset):
                 key = (rk, idx)
                 task = m['task']
                 meta = {k: v for k, v in m.items() if k not in ('task', 'targets')}
@@ -511,7 +524,7 @@ class Store:
                     self._index_message(c, mid, m)
                     stats['indexed'] += 1
             # truncated messages
-            for key in [k for k in self._msg_snap if k[0] == rk and k[1] >= len(msgs)]:
+            for key in [k for k in self._msg_snap if k[0] == rk and k[1] >= offset+len(msgs)]:
                 mid = self._msg_snap[key][2]
                 c.execute('DELETE FROM message WHERE id=?', (mid,))
                 c.execute('DELETE FROM target WHERE room_key=? AND msg_idx=?', (rk, key[1]))
@@ -522,6 +535,8 @@ class Store:
                     del self._target_snap[tkey]
                 stats['deleted'] += 1
         for rk in [k for k in self._room_snap if k not in live]:
+            if self._fts and self._cold.get(rk):
+                c.execute('DELETE FROM msg_fts WHERE rowid IN (SELECT id FROM message WHERE room_key=? AND idx<?)',(rk,self._cold[rk]))
             for key in [k for k in self._msg_snap if k[0] == rk]:
                 mid = self._msg_snap.pop(key)[2]
                 if self._fts:
@@ -531,6 +546,8 @@ class Store:
             c.execute('DELETE FROM message WHERE room_key=?', (rk,))
             c.execute('DELETE FROM target WHERE room_key=?', (rk,))
             c.execute('DELETE FROM room WHERE room_key=?', (rk,))
+            self._cold.pop(rk,None)
+            for obj in [obj for obj,key in self._room_keys.items() if key==rk]:del self._room_keys[obj]
             self._room_snap.pop(rk, None)
             self._room_sig.pop(rk, None)
             stats['deleted'] += 1
@@ -553,7 +570,60 @@ class Store:
         while batch := cursor.fetchmany(64):
             yield from batch
 
-    def _load(self):
+    def _read_range(self,rk,start,end):
+        upper=end if end is not None else 2**63-1
+        rows=[]
+        ms,ts={},{}
+        for mid,idx,task,meta in self.conn.execute('SELECT id,idx,task,meta FROM message WHERE room_key=? AND idx>=? AND idx<? ORDER BY idx',(rk,start,upper)):
+            require(idx==start+len(rows))
+            task=unseal(self.body_key,'message.task',(rk,idx),task).decode()
+            extra=json.loads(unseal(self.body_key,'message.meta',(rk,idx),meta)) if meta else {}
+            rows.append(dict(extra,task=task,targets=[]))
+            ms[rk,idx]=(task,hashlib.sha256(dump(extra)).digest(),mid)
+        if end is not None:require(len(rows)==end-start)
+        for idx,pos,reply,meta in self.conn.execute('SELECT msg_idx,pos,reply,meta FROM target WHERE room_key=? AND msg_idx>=? AND msg_idx<? ORDER BY msg_idx,pos',(rk,start,upper)):
+            require(0<=idx-start<len(rows))
+            targets=rows[idx-start]['targets']
+            require(len(targets)==pos)
+            key=(rk,idx,pos)
+            t=json.loads(unseal(self.body_key,'target.meta',key,meta)) if meta else {}
+            digest=hashlib.sha256(dump(t)).digest()
+            if reply is not None:t['reply']=unseal(self.body_key,'target.reply',key,reply).decode()
+            targets.append(t)
+            ts[key]=(t.get('reply'),digest)
+        self._msg_snap.update(ms)
+        self._target_snap.update(ts)
+        return rows
+
+    def remaining(self,room):
+        return self._cold.get(self._room_keys.get(id(room)),0)
+
+    def earlier(self,room,count=64):
+        rk=self._room_keys.get(id(room))
+        end=self._cold.get(rk,0)
+        if not end:return 0
+        start=max(0,end-count)
+        rows=self._read_range(rk,start,end)
+        room['list'][:0]=rows
+        self._cold[rk]=start
+        return len(rows)
+
+    def expand_all(self):
+        for room in (self.d.get('history') or {}).get('data',[]):
+            self.earlier(room,self.remaining(room))
+
+    def trim_saved(self,room):
+        rk=self._room_keys.get(id(room))
+        start=self._cold.get(rk,0)
+        end=self._frontier.get(rk,0)
+        if end<=start:return
+        del room['list'][:end-start]
+        self._cold[rk]=end
+        for cache in (self._msg_snap,self._target_snap):
+            for k in list(cache):
+                if k[0]==rk and k[1]<end:del cache[k]
+
+    def _load(self,paged=False):
         conn = self.conn
         row = conn.execute("SELECT value FROM meta WHERE key='state'").fetchone()
         if row is None:
@@ -570,25 +640,18 @@ class Store:
             self._room_keys[id(room)] = rk
             self._room_sig[rk] = (str(room.get('created', '')), str(room.get('name', '')))
             self._room_snap[rk] = (pos, hashlib.sha256(dump({k: v for k, v in room.items() if k != 'list'})).digest())
-        for mid, rk, idx, task, meta in self._pages('SELECT id,room_key,idx,task,meta FROM message ORDER BY room_key,idx'):
-            require(rk in rooms)
-            m = dict(task=unseal(self.body_key, 'message.task', (rk, idx), task).decode('utf8'), targets=[])
-            mraw = b''
-            if meta:
-                mraw = unseal(self.body_key, 'message.meta', (rk, idx), meta)
-                m.update(json.loads(mraw.decode('utf8')))
-            rooms[rk]['list'].append(m)
-            require(idx == len(rooms[rk]['list']) - 1)
-            self._msg_snap[(rk, idx)] = (m['task'], hashlib.sha256(dump({k: v for k, v in m.items() if k not in ('task', 'targets')})).digest(), mid)
-        for rk, idx, pos, reply, meta in self._pages('SELECT room_key,msg_idx,pos,reply,meta FROM target ORDER BY room_key,msg_idx,pos'):
-            require(rk in rooms and 0 <= idx < len(rooms[rk]['list']))
-            t = {}
-            if meta:
-                t.update(json.loads(unseal(self.body_key, 'target.meta', (rk, idx, pos), meta).decode('utf8')))
-            if reply is not None:
-                t['reply'] = unseal(self.body_key, 'target.reply', (rk, idx, pos), reply).decode('utf8')
-            rooms[rk]['list'][idx]['targets'].append(t)
-            self._target_snap[(rk, idx, pos)] = (t.get('reply'), hashlib.sha256(dump({k: v for k, v in t.items() if k != 'reply'})).digest())
+        self._frontier=dict(payload.get('settled251') or {})
+        if self.conn.execute('SELECT 1 FROM message WHERE room_key NOT IN (SELECT room_key FROM room) LIMIT 1').fetchone():raise StorageError('ORPHAN')
+        if self.conn.execute('SELECT 1 FROM target WHERE room_key NOT IN (SELECT room_key FROM room) LIMIT 1').fetchone():raise StorageError('ORPHAN')
+        for rk,room in rooms.items():
+            offset=self._frontier.get(rk,0) if paged else 0
+            require(isinstance(offset,int) and offset>=0)
+            if offset:
+                require(not room.get('memory_start') and not room.get('cut230'))
+                require(conn.execute('SELECT count(*) FROM message WHERE room_key=? AND idx<?',(rk,offset)).fetchone()[0]==offset)
+                self._cold[rk]=offset
+            room['list']=self._read_range(rk,offset,None)
+            if offset:require(room['list'])
         sent = {}
         for uid, at, payload_blob in conn.execute('SELECT uid,at,payload FROM sent'):
             rec = json.loads(unseal(self.body_key, 'sent', (uid,), payload_blob).decode('utf8'))
@@ -657,6 +720,7 @@ class Store:
         q = (query or '').strip().casefold()
         if not q or limit <= 0:
             return []
+        self.expand_all()
         history = (self.d.get('history') or {}).get('data') or []
 
         def hit(m):
@@ -752,8 +816,8 @@ class Store:
             store._claimed = set()
             stats = dict(rooms=0, messages=0, targets=0, deleted=0, meta=0, indexed=0)
             with store._tx() as c:
-                store._write_meta(c, force=True)
                 store._write_history(c, stats)
+                store._write_meta(c, force=True)
                 store._flush_sent(c)
                 store._flush_used(c)
                 for row in data.get('audit') or []:
@@ -797,13 +861,13 @@ class Store:
                 pass
 
 
-def open_owner(vault_path, *, clock=None):
+def open_owner(vault_path, *, clock=None,paged=False):
     """Open the Owner profile: existing store, migrated legacy vault, or a new store.
     A failed migration keeps the legacy vault and returns it unchanged (Vault fallback)."""
     vault_path = Path(vault_path)
     db = store_path(vault_path)
     if db.exists():
-        return Store.open(db, clock=clock)
+        return Store.open(db, clock=clock,paged=paged)
     if vault_path.exists():
         try:
             return Store.open(db, migrate_from=vault_path, clock=clock)
