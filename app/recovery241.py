@@ -36,7 +36,7 @@ def snapshot(app):
     try:
         expected=json.loads(secure.dump((v.d.get('history') or {}).get('data',[])))
         secure.require(read_history(v,tmp)==expected)
-        target=root/('snapshot-2.4.3-'+secure.new_id()+'.vault')
+        target=root/('snapshot-2.5.0-'+secure.new_id()+'.vault')
         os.replace(tmp,target)
         return target
     finally:
@@ -109,6 +109,7 @@ def restore(app,path,expected_digest):
     history['github_readable']={}
     for room in history['data']:
         room.pop('group_mail',None)
+        room.pop('mail154',None)
     # A stale backup cannot establish that an external job never ran.
     for uid,rec in data['sent'].items():
         if uid not in data['used']:

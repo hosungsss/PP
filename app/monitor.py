@@ -11,7 +11,7 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'2.4.3','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'2.5.0','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -53,14 +53,16 @@ def stats(app):
     import heapq
     recent={n:[] for n in NAMES}
     latest={}
-    for row in rows.values():row.update(directCompleted=0,directSuccess=0,connectSamples=0,connectSum=0,failureTypes={},interrupted=0)
+    for row in rows.values():row.update(provider250=[],directCompleted=0,directSuccess=0,connectSamples=0,connectSum=0,failureTypes={},interrupted=0)
     for room in getattr(app,'rooms',[]):
         for m in room['list']:
             for t in m['targets']:
                 if not t.get('web') or t['agent'] not in rows:continue
                 row=rows[t['agent']]
                 if 'elapsed155' in t and t.get('reply') and isinstance(t.get('time'),str):
-                    if t['time']>latest.get(t['agent'],('' ,))[0]:latest[t['agent']]=(t['time'],t['elapsed155'])
+                    if t['time']>latest.get(t['agent'],('' ,))[0]:
+                        latest[t['agent']]=(t['time'],t['elapsed155'])
+                        row['provider250']=[t['provider250']] if 'provider250' in t else []
                 if not t.get('reply'):row['wait' if t['id'] in getattr(app,'previews',{}) else 'failed']+=1
                 if t.get('trial154'):
                     try:at=datetime.fromisoformat(m.get('at') or t.get('time') or '').timestamp()
@@ -175,7 +177,7 @@ def show(app):
     from desktop import popup,button,label,frame,GOLD
     old=getattr(app,'monitor',None)
     if old and old.winfo_exists():old.lift();return
-    w=app.monitor=popup(app.root,'연결 진단실','830x690')
+    w=app.monitor=popup(app.root,'연결 진단실','880x760')
     w.minsize(735,540)
     label(w,'연결 진단실',22,True).pack(anchor='w',padx=22,pady=14)
     state=label(w,'로그인과 저장소 확인 중…',13)
@@ -228,11 +230,20 @@ def show(app):
         app.h['check_updates150']=enabled.get()
         app.save()
     ttk.Checkbutton(w,text='시작할 때 GitHub 정식 버전 조회 (설치는 직접 승인)',variable=enabled,command=toggle).pack()
+    import performance250
+    prefs=frame(w);prefs.pack(fill='x',padx=22)
+    auto=tk.BooleanVar(w,value=bool(app.h.get('daily250')))
+    def toggle_daily():
+        app.h['daily250']=auto.get()
+        app.save()
+        if auto.get():performance250.maintain(app,schedule=False)
+    ttk.Checkbutton(prefs,text='일일 암호화 백업 · 최근 7개',variable=auto,command=toggle_daily).pack(side='left')
+    button(prefs,'저장된 대화 탐색',lambda:performance250.viewer(app,w),'#edf1f7').pack(side='right')
     summary=label(w,'',12,True)
     summary.pack()
     metrics=label(w,'',12,wraplength=690);metrics.pack()
     def paint():
-        summary.config(text=delivery.health(app.v.d,timestamp()))
+        summary.config(text=delivery.health(app.v.d,timestamp())+' · '+performance250.health(app))
         stop.config(text='자동 처리 재개' if app.h.get('paused120') else '자동 처리 일시정지')
         for n,r in stats(app).items():
             if n in table.selection():
@@ -244,6 +255,7 @@ def show(app):
                 if r['completedSamples']:
                     sample+=f" · 완료 P95 {r['completedP95']}초 · 첫 수신 후 중앙값 {r['tailP50']}초"
                 if r['dispatchP95ms'] is not None:sample+=f" · 작업 시작 P95 {r['dispatchP95ms']}ms"
+                if r['provider250']:sample+=f" · 작업 시작→완료 {r['provider250'][-1]}초"
                 if r['displaySamples']:sample+=f" · 부분 수신→표시 P95 {r['displayP95ms']}ms ({r['displaySamples']}건)"
                 recovery=f"인증 확인 복구 {h.get('recovered',0)}/{h.get('interruptions',0)}"
                 metrics.config(text=f"{n} 직접 응답 성공률 {pct} ({r['directSuccess']}/{r['directCompleted']}) · 연결부터 첫 답변 평균 {delay} · 실패 {reasons}\n{sample} · {recovery}")

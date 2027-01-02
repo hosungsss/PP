@@ -147,7 +147,7 @@ def reserve_group(v,posts,text):
     import mailbox9
     ids={r['id'] for r in posts}
     sent=v.d['sent']
-    if len(ids)!=len(posts) or not ids.isdisjoint(sent):return False
+    if len(ids)!=len(posts) or not ids.isdisjoint(sent) or not ids.isdisjoint(v.d.get("used",{})):return False
     try:
         for r in posts:
             mailbox9.reserve(v,dict(task=text),r,grace=5,defer=True)
@@ -203,6 +203,9 @@ def send(ch,connected_at=None):
     rows=[dict(agent=n,id=new_id(),web=True) for n in bindings]
     for row in rows:reason160.snapshot(ch,row,bindings[row['agent']])
     posts=[dict(agent=n,id=new_id()) for n in mail]
+    ids={r['id'] for r in rows+posts}
+    if len(ids)!=len(rows+posts) or ids.intersection(app.v.d['sent']) or ids.intersection(app.v.d['used']) or ids.intersection(getattr(app,'previews',{})):
+        return mb.showwarning('전송 보류','중복된 요청 번호입니다.',parent=ch.w)
     if not reserve_group(app.v,posts,text):
         return mb.showwarning('전송 보류','예약을 모두 취소했습니다. 교환 경로와 질문 구분자를 확인하세요.',parent=ch.w)
     msg=dict(task=text,at=now(),targets=rows+posts)
@@ -215,6 +218,7 @@ def send(ch,connected_at=None):
         for row in posts:app.v.d['sent'].pop(row['id'],None)
         ch.d['list'].pop()
         if restored:ch.d['restored163']=restored
+        ch.d['draft']=original
         ch.input.insert('1.0',original)
         return mb.showerror('저장 실패','질문을 보내지 않았습니다.',parent=ch.w)
     reason160.consume(ch,rows)
@@ -244,6 +248,7 @@ def launch(ch,r,binding,text,notify,connected_at=None):
         previews[uid]=t
     preview.control=control
     def work():
+        if control.stopped:return None,'사용자 중지'
         dispatch.append(round(time.monotonic()-started,3))
         try:return sessions.run(dict(binding,_preview=preview),name,text),None
         except sessions.AuthRequired as e:return None,e
@@ -260,7 +265,9 @@ def launch(ch,r,binding,text,notify,connected_at=None):
         if error:error=str(error)
         if control.stopped:answer,error=None,'사용자 중지'
         r['elapsed155']=round(time.monotonic()-started,2)
-        if dispatch:r['dispatch240']=dispatch[0]
+        if dispatch:
+            r['dispatch240']=dispatch[0]
+            r['provider250']=round(max(0,r['elapsed155']-dispatch[0]),3)
         if first:r['first155']=first[0]
         if not error:r['first170']=first[0] if first else r['elapsed155']
         if not error and connected_at is not None:
@@ -281,7 +288,9 @@ def launch(ch,r,binding,text,notify,connected_at=None):
             r.update(reply=str(answer),source='계정 직접 응답',time=now(),unread=True)
             if warn_block(answer.flags):r['warn']=warn_block(answer.flags)
         try:app.save()
-        except Exception:mb.showerror('저장 실패','채팅창에서 답변을 복사해 보관하세요.',parent=app.root)
+        except Exception:
+            import performance250
+            performance250.retry_save(app)
         dirty=app.__dict__.setdefault('dirty170',set())
         dirty.add(id(ch.d))
         if not getattr(app,'paint170',None):

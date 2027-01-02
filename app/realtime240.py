@@ -7,7 +7,8 @@ def paint(app, uid, label, row):
     text = app.previews.get(uid)
     if not text or text == label._pp_last:
         return
-    label.config(text=text)
+    # Keep a bounded preview; verified final replies use the regular renderer.
+    label.config(text=text if len(text)<=4096 else '…'+text[-4096:])
     label._pp_last = text
     # Tk submitted the text. This does not measure physical display latency.
     if uid in getattr(app, 'active190', {}):

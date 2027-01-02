@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'build'/'preview'
-VERSION='2.4.3'
+VERSION='2.5.0'
 
 
 def run(*args,**kwargs):

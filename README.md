@@ -2,14 +2,14 @@
   <img src="./app/rabbit.png" width="48" height="48" alt="빨리빨리 토끼 아이콘">
   <h1>빨리빨리 · PpalliPpalli</h1>
   <p>친구 목록에서 AI를 더블클릭하면 별도 대화창이 열리는 데스크톱 메신저</p>
-  <strong>v2.4.3 · Stability & Data Protection · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+ · Linux x86_64
+  <strong>v2.5.0 · Performance & Recovery · Preview</strong> &nbsp; | &nbsp; Windows x64 · macOS 14+ · Linux x86_64
 </div>
 
 **[사용 설명서 Wiki](https://github.com/hosungsss/PP/wiki)** · [main 변경 사항](#main-changes) · [처음 사용하기](#start) · [상세 구조도](#architecture) · [송수신 원리](#encrypted) · [문제 해결](#diagnosis) · [소스 실행](#source)
 
-[v2.4.3 시험판 사용법](QA243.md) · [v2.4.2 복원 안내](QA242.md) · [v2.4.1 검증](QA241.md) · [v2.4.0 실시간 응답](QA240.md) · [v2.3.2 검사 기록](QA232.md)
+[v2.5.0 시험판 사용법](QA250.md) · [v2.4.3](QA243.md) · [v2.4.2 복원 안내](QA242.md) · [v2.4.1 검증](QA241.md) · [v2.4.0 실시간 응답](QA240.md) · [v2.3.2 검사 기록](QA232.md)
 
-## v2.4.3 빠른 시작
+## v2.5.0 빠른 시작
 
 - 개인 Google 계정은 [Antigravity CLI](https://antigravity.google/docs/getting-started/?app=antigravity&tab=cli)를 설치한 뒤 Gemini 대화창에서 로그인하세요. Windows에서는 기본 설치 폴더도 자동 확인합니다. 기존 Gemini CLI는 지원되는 기업 계정용입니다.
 - 기본 브라우저가 열리지 않으면 진행 중인 인증이 종료된 후 **Google 수동 인증**을 선택하세요. Windows에서는 별도 CLI 창을 엽니다. macOS와 Linux에서는 터미널에서 `agy login --no-browser`를 실행합니다. 인증 코드는 공식 CLI에만 입력합니다. 완료 후 새로고침합니다.

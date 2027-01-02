@@ -88,12 +88,16 @@ class App(Auto):
   self.installing=False;self.root=root;self.v=v;self.windows={};self.dialog=None;self.locks=KeyedLocks();self.done=queue.Queue();self.worker=GeminiWorker(v)
   self.h=v.d['history'] or dict(data=[room('첫 대화',AGENTS[:2])],agents=AGENTS.copy())
   self.rooms=self.h['data'];self.agents=self.h['agents']
+  import performance250
+  recovered=performance250.recover(self.rooms)
   self.stars=self.h.setdefault('stars',[]);self.folds=self.h.setdefault('expanded',{'all':True})
   self.sound=self.h.setdefault('sound',dict(enabled=True,level=65))
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 2.4.3');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  if recovered:self.status.set(f'중단된 요청 {recovered}건 · 자동 재전송하지 않았습니다.')
+  root.after(60000,lambda:performance250.maintain(self))
+  root.title('빨리빨리 2.5.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -278,17 +282,24 @@ class App(Auto):
   if getattr(self,'tick_id',None):
    self.root.after_cancel(self.tick_id)
    self.tick_id=self.root.after(10,self.tick)
-  try:threading.Thread(target=run,daemon=True).start()
+  try:
+   if isinstance(key,tuple) and key[:1]==('web',) and len(key)==4:
+    import performance250
+    performance250.enqueue(self,key,run,ok)
+   else:threading.Thread(target=run,daemon=True).start()
   except RuntimeError:
    self.locks.release(key)
    self.status.set("작업 시작 실패")
    return False
   return True
  def tick(self):
-  self.tick_id=self.root.after(20 if getattr(self,'previews',{}) else (95 if self.busy or self.worker.child else 300),self.tick)
+  self.tick_id=self.root.after(20 if getattr(self,'previews',{}) else (95 if self.busy or self.worker.child else 550),self.tick)
   realtime240.flush(self)
   while not self.done.empty():
    key,ok,result,error=self.done.get();self.locks.release(key)
+   if isinstance(key,tuple) and key[:1]==('web',) and len(key)==4:
+    import performance250
+    performance250.advance(self,key)
    if getattr(self,'unlock_url',None):self.unlock_url();self.unlock_url=None
    if error:
     self.status.set(str(error) if isinstance(error,LinkError) else '연결 실패 · 경로, 로그인 및 권한 확인')
@@ -336,7 +347,7 @@ class App(Auto):
   normal,cursor=delivery.batch([u for u in ids if not d['sent'][u].get('plain')],getattr(self,'scan_cursor',0))
   public=self.v.public()
   snap=SimpleNamespace(d=copy.deepcopy(data),public=lambda:public,event=lambda *args:None)
-  def load():
+  def read_once():
    e=Exchange(snap.d['route'],readonly=True)
    plain=[u for u in ids if snap.d['sent'][u].get('plain') and snap.d['sent'][u]['state']=='기록 완료']
    items=mailbox9.scan(e,snap.d,plain)
@@ -346,6 +357,12 @@ class App(Auto):
      if not items:raise
      snap.d['mail_errors']=['scan']
    return items
+  def load():
+   try:return read_once()
+   except (TimeoutError,ConnectionError):
+    # Only retry a read against the immutable request set.
+    time.sleep(0.35)
+    return read_once()
   def accept(items):
    if d['route']!=snap.d['route']:return
    if channel=='mail':d['mail_checks']=snap.d.get('mail_checks',{})

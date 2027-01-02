@@ -8,7 +8,7 @@ os.environ["CODEX_HOME"]=str(home/".codex")
 os.environ["USERPROFILE"]=os.environ["HOME"]=str(home)
 assert Path.home()==home
 import desktop as d,secure
-from desktop import Vault,tk,App
+from desktop import tk,App
 sounds=[]
 d.notify=lambda v:sounds.append(1)
 clip=['']
@@ -21,7 +21,8 @@ def fake(h,create=False):
  if create:store[h['account']]=os.urandom(32)
  return store[h['account']]
 secure.device=fake
-(home/'test').mkdir();v=Vault(home/'test/Owner.vault',new='Owner')
+import storage
+(home/'test').mkdir();v=storage.open_owner(home/'test/Owner.vault')
 root=tk.Tk()
 app=App(root,v)
 errors=[]
@@ -48,6 +49,9 @@ while time.monotonic()-started<duration:
  if i%10==0:
   ch.render()
   monitor.stats(app)
+  if i%600==0:
+   app.save()
+   assert v.conn.execute('PRAGMA quick_check').fetchone()==('ok',)
  if i%300==0:
   gc.collect()
   if i:print('CPU seconds',round(time.process_time()-cpu_start,4),flush=True)
@@ -69,4 +73,5 @@ while time.monotonic()-started<duration:
  i+=1
  time.sleep(.1)
 print('PASS',duration,'seconds',i,'ticks',flush=True)
+v.close()
 root.destroy()

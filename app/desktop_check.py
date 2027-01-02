@@ -25,7 +25,7 @@ def check(report):
     report('06 PASS')
 
 if __name__=='__main__':
-    log=Path(os.environ.get('TEMP') or tempfile.gettempdir())/'PpalliPpalli-243-check.log'
+    log=Path(os.environ.get('TEMP') or tempfile.gettempdir())/'PpalliPpalli-250-check.log'
     stage=1
     def report(message):
         global stage
