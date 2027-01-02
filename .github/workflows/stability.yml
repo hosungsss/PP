@@ -11,10 +11,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install pytest pynacl cryptography filelock pillow pypdf keyring tkinterdnd2 mcp==1.29.0 ruff pyinstaller
@@ -34,7 +34,53 @@ jobs:
           PYTHONPATH: .
         run: |
           set -euo pipefail
-          for scenario in window230 google_smoke group163 flows mcpcheck; do
+          for scenario in window250 window230 fault243 window241 intelligent_test edge2 stream240 google_smoke group163 flows mcpcheck; do
             timeout 120 xvfb-run -a python -B "../tests/$scenario.py"
           done
           PP_QA_MODE=drive timeout 120 xvfb-run -a python -B ../tests/flows.py
+      - if: runner.os == 'Windows'
+        run: choco install nsis rclone -y --no-progress
+      - name: Build preview installer
+        run: python scripts/package241.py
+      - if: runner.os == 'Linux'
+        name: Install Linux in isolated home
+        run: |
+          set -eu
+          export HOME="$(mktemp -d)"
+          tar -xzf build/preview/*tar.gz -C "$HOME"
+          bash "$HOME/PpalliPpalli-Linux/Install.sh"
+          test -x "$HOME/.local/bin/ppallippalli-250"
+          if bash "$HOME/PpalliPpalli-Linux/Install.sh"; then exit 1; fi
+          test -x "$HOME/.local/bin/ppallippalli-250"
+      - if: runner.os == 'macOS'
+        name: Install Mac in isolated home
+        run: |
+          set -eu
+          export HOME="$(mktemp -d)" PP_INSTALL_CHECK_ONLY=1
+          export PP_TEST_PYTHON_DIR="$(dirname "$(command -v python3.12)")"
+          unzip -q build/preview/*zip -d "$HOME"
+          bash "$HOME/PpalliPpalli-Mac/Install.command"
+          test -f "$HOME/Applications/PpalliPpalli-2.5.0/.complete"
+      - if: runner.os == 'Windows'
+        name: Install and remove Windows preview on disposable runner
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:LOCALAPPDATA 'Programs\PpalliPpalli250'
+          if (Test-Path $dest) { throw 'Pre-existing install' }
+          $exe = (Get-ChildItem build/preview/*.exe).FullName
+          $proc = Start-Process $exe -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest\PpalliPpalli.exe")) {
+            Get-Content "$env:TEMP\PpalliPpalli-250-check.log"
+            throw 'Install failed'
+          }
+          $proc = Start-Process "$dest\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Test-Path "$dest\PpalliPpalli.exe")) { throw 'Removal failed' }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: preview-${{ runner.os }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/preview/*.exe
+            build/preview/*.zip
+            build/preview/*.tar.gz

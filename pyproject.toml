@@ -28,7 +28,7 @@ testpaths = ["tests"]
 # 헤드리스 pytest는 test_*.py만 수집한다. 기존 *_test.py/tkinter 스크립트는 수동 GUI 시험용이다.
 python_files = ["test_*.py"]
 pythonpath = ["app"]
-addopts = "-ra"
+addopts = "-ra -p no:anyio"
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -36,7 +36,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ppalli-desktop"
-version = "1.6.0"
+version = "2.5.0"
 requires-python = ">=3.12"
 dependencies = ["cryptography>=46", "PyNaCl>=1.6", "filelock>=3.20", "keyring>=25.6", "Pillow>=12", "pypdf>=6"]
 

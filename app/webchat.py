@@ -24,7 +24,6 @@ def connect(ch):
     note=label(w,'로그인된 계정은 그대로 사용합니다.',12,wraplength=420,fg='#17694e')
     note.config(wraplength=424)
     note.pack(pady=8)
-    result=queue.Queue()
     buttons=[]
     if 'Gemini' in providers(ch):
         label(w,'개인 계정은 Antigravity CLI 설치 후 이 창에서 다시 연결하세요. 기존 Gemini CLI는 지원되는 기업 계정용입니다.',12,wraplength=420).pack(pady=5)
@@ -39,6 +38,7 @@ def connect(ch):
             return note.config(text='Google 공식 설치 안내를 열었습니다. Antigravity CLI 설치 후 로그인 버튼을 다시 누르세요.')
         for b in buttons:b.config(state='disabled')
         note.config(text='계정 확인 중…')
+        result=queue.Queue()
         until=time.monotonic()+180
         def check():
             try:
@@ -48,7 +48,8 @@ def connect(ch):
             except LinkError as err:result.put((None,str(err),'stop'))
             except Exception:result.put((None,'계정 확인 실패','err'))
         def probe():
-            threading.Thread(target=check,daemon=True).start()
+            try:threading.Thread(target=check,daemon=True).start()
+            except RuntimeError:result.put((None,'인증 작업 시작 실패 · 다시 시도하세요.','stop'))
         def stop(msg):
             note.config(text=msg)
             for b in buttons:b.config(state='normal')
@@ -73,6 +74,7 @@ def connect(ch):
                 start(name,True)
             if not ch.app.job(work,done,key=('install',name)):done(False)
         def poll(opened=False):
+            if time.monotonic()>=until:return stop('인증 시간 만료 · 초안을 유지했습니다.')
             try:binding,hint,code=result.get_nowait()
             except queue.Empty:return w.after(70,lambda:poll(opened))
             if not binding:
@@ -92,7 +94,12 @@ def connect(ch):
                 return w.after(850,again)
             if ch.app.h.get('paused120') or not ch.w.winfo_viewable() or ch.input.get('1.0','end-1c')!=draft:
                 return stop('대화 상태가 바뀌어 전송하지 않았습니다. 창을 닫고 다시 시도하세요.')
-            if browser155.pending(name):return stop('인증이 진행 중입니다. 완료 후 다시 연결하세요.')
+            if browser155.pending(name):
+                note.config(text='인증 완료 확인 중…')
+                def recheck():
+                    probe()
+                    poll(True)
+                return w.after(850,recheck)
             reason160.reconcile(ch,binding)
             ch.d['web153']=binding
             ch.app.save()
@@ -140,7 +147,7 @@ def reserve_group(v,posts,text):
     import mailbox9
     ids={r['id'] for r in posts}
     sent=v.d['sent']
-    if len(ids)!=len(posts) or not ids.isdisjoint(sent):return False
+    if len(ids)!=len(posts) or not ids.isdisjoint(sent) or not ids.isdisjoint(v.d.get("used",{})):return False
     try:
         for r in posts:
             mailbox9.reserve(v,dict(task=text),r,grace=5,defer=True)
@@ -151,7 +158,23 @@ def reserve_group(v,posts,text):
     return True
 
 
+def space_ok(ch):
+    import shutil
+    from pathlib import Path
+    from tkinter import messagebox
+    path = getattr(ch.app.v,'path',None)
+    if isinstance(path,(str,Path)):
+        try:
+            if shutil.disk_usage(Path(path).parent).free < 8*1024*1024:
+                messagebox.showwarning('저장 공간 부족','여유 공간을 8 MiB 이상 확보한 뒤 다시 보내세요.',parent=ch.w)
+                return False
+        except OSError:
+            pass  # Actual save still gates delivery.
+    return True
+
+
 def send(ch,connected_at=None):
+    if not space_ok(ch):return
     from desktop import now,notify
     app=ch.app
     bindings=ch.d.get('direct154')
@@ -180,6 +203,9 @@ def send(ch,connected_at=None):
     rows=[dict(agent=n,id=new_id(),web=True) for n in bindings]
     for row in rows:reason160.snapshot(ch,row,bindings[row['agent']])
     posts=[dict(agent=n,id=new_id()) for n in mail]
+    ids={r['id'] for r in rows+posts}
+    if len(ids)!=len(rows+posts) or ids.intersection(app.v.d['sent']) or ids.intersection(app.v.d['used']) or ids.intersection(getattr(app,'previews',{})):
+        return mb.showwarning('전송 보류','중복된 요청 번호입니다.',parent=ch.w)
     if not reserve_group(app.v,posts,text):
         return mb.showwarning('전송 보류','예약을 모두 취소했습니다. 교환 경로와 질문 구분자를 확인하세요.',parent=ch.w)
     msg=dict(task=text,at=now(),targets=rows+posts)
@@ -192,6 +218,7 @@ def send(ch,connected_at=None):
         for row in posts:app.v.d['sent'].pop(row['id'],None)
         ch.d['list'].pop()
         if restored:ch.d['restored163']=restored
+        ch.d['draft']=original
         ch.input.insert('1.0',original)
         return mb.showerror('저장 실패','질문을 보내지 않았습니다.',parent=ch.w)
     reason160.consume(ch,rows)
@@ -213,13 +240,16 @@ def launch(ch,r,binding,text,notify,connected_at=None):
     previews=app.previews
     started=time.monotonic()
     app.__dict__.setdefault("active190",{})[uid]=(name,started)
+    dispatch=[]
     first=[]
     def preview(t):
-        if control.stopped:return
-        if t and not first:first.append(round(time.monotonic()-started,2))
+        if control.stopped or uid not in previews:return
+        if t and not first:first.append(round(time.monotonic()-started,3))
         previews[uid]=t
     preview.control=control
     def work():
+        if control.stopped:return None,'사용자 중지'
+        dispatch.append(round(time.monotonic()-started,3))
         try:return sessions.run(dict(binding,_preview=preview),name,text),None
         except sessions.AuthRequired as e:return None,e
         except LinkError as e:return None,str(e)
@@ -235,6 +265,9 @@ def launch(ch,r,binding,text,notify,connected_at=None):
         if error:error=str(error)
         if control.stopped:answer,error=None,'사용자 중지'
         r['elapsed155']=round(time.monotonic()-started,2)
+        if dispatch:
+            r['dispatch240']=dispatch[0]
+            r['provider250']=round(max(0,r['elapsed155']-dispatch[0]),3)
         if first:r['first155']=first[0]
         if not error:r['first170']=first[0] if first else r['elapsed155']
         if not error and connected_at is not None:
@@ -255,7 +288,9 @@ def launch(ch,r,binding,text,notify,connected_at=None):
             r.update(reply=str(answer),source='계정 직접 응답',time=now(),unread=True)
             if warn_block(answer.flags):r['warn']=warn_block(answer.flags)
         try:app.save()
-        except Exception:mb.showerror('저장 실패','채팅창에서 답변을 복사해 보관하세요.',parent=app.root)
+        except Exception:
+            import performance250
+            performance250.retry_save(app)
         dirty=app.__dict__.setdefault('dirty170',set())
         dirty.add(id(ch.d))
         if not getattr(app,'paint170',None):

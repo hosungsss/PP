@@ -140,7 +140,7 @@ with ExitStack() as ctx:
  click(x.w,'⋯');assert not x.d['pinned']
  index[0]=1;click(x.w,'⋯');assert x.d['name']=='검증'
  index[0]=2;click(x.w,'⋯');assert x.d['sky']=='mint'
- x.d['list']*=61;x.render();root.update();click(x.w,'이전 메시지 보기');assert x.limit==120
+ x.d['list']*=61;x.render();root.update();click(x.w,'이전 메시지 보기');assert len(x.marks)<=x.limit and x.page_msg is not None
  index[0]=3;click(x.w,'⋯');assert x.d not in app.rooms
  print('PASS group, request, copy, reply, search, reaction, quote, emoji, history, pin, rename, tone, delete')
  import login_center as lc
@@ -359,6 +359,7 @@ else:
     if r.get('reply'):break
     app.nextscan=0;app.pump();wait()
    assert r.get('reply')==a+' OK',(a,r,v.d['sent'].get(r['id']))
+   assert r['id'] not in getattr(app,'previews',{})
    assert sum(k.endswith(r['id']+'.json') for k in files)==2
    assert not any('자동 확인'.encode() in raw for raw in files.values())
    print('PASS Enter auto response via simulated CLI',a)

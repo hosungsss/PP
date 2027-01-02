@@ -184,7 +184,10 @@ def reader(ch,text):
     from tkinter.scrolledtext import ScrolledText
     w=popup(ch.w,'메시지 전체 보기','580x640')
     box=ScrolledText(w,wrap='word',padx=16,pady=16,font=(FONT,-16),relief='flat',exportselection=False)
-    box.insert('1.0',text);box.config(state='disabled')
+    import view241
+    box.insert('1.0',text)
+    view241.decorate(box,text,FONT)
+    box.config(state='disabled')
     box.pack(fill='both',expand=True)
     message(ch,box,text)
     w.bind('<Escape>',lambda e:w.destroy())

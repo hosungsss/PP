@@ -220,6 +220,8 @@ class Store:
             except InvalidTag:
                 raise StorageError('KEY_MISMATCH') from None
             require(plain == b'PpalliPpalli')
+            if conn.execute('PRAGMA quick_check(1)').fetchone()!=('ok',) or conn.execute('PRAGMA foreign_key_check').fetchone():
+                raise StorageError('INTEGRITY_CHECK')
             store._detect_fts()
             store._load()
             if prune_on_open:
@@ -243,14 +245,19 @@ class Store:
     # ── transactions ───────────────────────────────────────────────────
     @contextlib.contextmanager
     def _tx(self):
+        from copy import copy
+        keys = ('_room_keys','_room_sig','_meta_digest','_sent_snap','_used_snap',
+                '_room_snap','_msg_snap','_target_snap','_claimed','last_stats')
+        before = {k: copy(getattr(self,k)) for k in keys}
         self.conn.execute('BEGIN IMMEDIATE')
         try:
             yield self.conn
-        except BaseException:
-            self.conn.execute('ROLLBACK')
-            raise
-        else:
             self.conn.execute('COMMIT')
+        except BaseException:
+            self.__dict__.update(before)
+            if self.conn.in_transaction:
+                self.conn.execute('ROLLBACK')
+            raise
 
     def _ts(self):
         return int(self.clock())
@@ -384,6 +391,26 @@ class Store:
         self._room_sig[rk] = sig
         self._claimed.add(rk)
         return rk
+
+    def put_draft(self, room, text):
+        """Change only the encrypted draft of an existing, synchronized room."""
+        rk = self._room_keys.get(id(room))
+        snapshot = self._room_snap.get(rk)
+        if not snapshot or not isinstance(text,str):return False
+        body = {k:v for k,v in room.items() if k!='list'}
+        if hashlib.sha256(dump(body)).digest()!=snapshot[1]:return False
+        body['draft']=text
+        raw=dump(body)
+        blob=seal(self.body_key,'room',(rk,),raw)
+        # No snapshot mutations until SQLite has committed successfully.
+        require(not self.conn.in_transaction)
+        with self.conn:
+            changed=self.conn.execute('UPDATE room SET body=? WHERE room_key=? AND pos=?',
+                                      (sqlite3.Binary(blob),rk,snapshot[0]))
+            require(changed.rowcount==1)
+        self._room_snap[rk]=(snapshot[0],hashlib.sha256(raw).digest())
+        room['draft']=text
+        return True
 
     def put_history(self, h):
         """Persist the conversation history. Only rooms/messages/targets whose content changed are written."""
@@ -521,6 +548,11 @@ class Store:
             c.execute('INSERT INTO msg_fts(rowid,hashes) VALUES(?,?)', (mid, ' '.join(sorted(tokens))))
 
     # ── load ───────────────────────────────────────────────────────────
+    def _pages(self, query):
+        cursor = self.conn.execute(query)
+        while batch := cursor.fetchmany(64):
+            yield from batch
+
     def _load(self):
         conn = self.conn
         row = conn.execute("SELECT value FROM meta WHERE key='state'").fetchone()
@@ -531,42 +563,39 @@ class Store:
         kind = payload.get('history_kind')
         extra = dict(payload.get('history_extra') or {})
         rooms = {}
-        for rk, pos, name, created, body in conn.execute('SELECT room_key,pos,name,created,body FROM room ORDER BY pos').fetchall():
+        for rk, pos, name, created, body in conn.execute('SELECT room_key,pos,name,created,body FROM room ORDER BY pos'):
             room = json.loads(unseal(self.body_key, 'room', (rk,), body).decode('utf8'))
             room['list'] = []
             rooms[rk] = room
             self._room_keys[id(room)] = rk
             self._room_sig[rk] = (str(room.get('created', '')), str(room.get('name', '')))
             self._room_snap[rk] = (pos, hashlib.sha256(dump({k: v for k, v in room.items() if k != 'list'})).digest())
-        msgs = {}
-        for mid, rk, idx, task, meta in conn.execute('SELECT id,room_key,idx,task,meta FROM message ORDER BY room_key,idx').fetchall():
-            if rk not in rooms:
-                continue
+        for mid, rk, idx, task, meta in self._pages('SELECT id,room_key,idx,task,meta FROM message ORDER BY room_key,idx'):
+            require(rk in rooms)
             m = dict(task=unseal(self.body_key, 'message.task', (rk, idx), task).decode('utf8'), targets=[])
             mraw = b''
             if meta:
                 mraw = unseal(self.body_key, 'message.meta', (rk, idx), meta)
                 m.update(json.loads(mraw.decode('utf8')))
             rooms[rk]['list'].append(m)
-            msgs[(rk, idx)] = (mid, m)
+            require(idx == len(rooms[rk]['list']) - 1)
             self._msg_snap[(rk, idx)] = (m['task'], hashlib.sha256(dump({k: v for k, v in m.items() if k not in ('task', 'targets')})).digest(), mid)
-        for rk, idx, pos, reply, meta in conn.execute('SELECT room_key,msg_idx,pos,reply,meta FROM target ORDER BY room_key,msg_idx,pos').fetchall():
-            if (rk, idx) not in msgs:
-                continue
+        for rk, idx, pos, reply, meta in self._pages('SELECT room_key,msg_idx,pos,reply,meta FROM target ORDER BY room_key,msg_idx,pos'):
+            require(rk in rooms and 0 <= idx < len(rooms[rk]['list']))
             t = {}
             if meta:
                 t.update(json.loads(unseal(self.body_key, 'target.meta', (rk, idx, pos), meta).decode('utf8')))
             if reply is not None:
                 t['reply'] = unseal(self.body_key, 'target.reply', (rk, idx, pos), reply).decode('utf8')
-            msgs[(rk, idx)][1]['targets'].append(t)
+            rooms[rk]['list'][idx]['targets'].append(t)
             self._target_snap[(rk, idx, pos)] = (t.get('reply'), hashlib.sha256(dump({k: v for k, v in t.items() if k != 'reply'})).digest())
         sent = {}
-        for uid, at, payload_blob in conn.execute('SELECT uid,at,payload FROM sent').fetchall():
+        for uid, at, payload_blob in conn.execute('SELECT uid,at,payload FROM sent'):
             rec = json.loads(unseal(self.body_key, 'sent', (uid,), payload_blob).decode('utf8'))
             sent[uid] = rec
             self._sent_snap[uid] = (at, hashlib.sha256(dump(rec)).digest())
         used = {}
-        for uid, received, payload_blob in conn.execute('SELECT uid,received,payload FROM used').fetchall():
+        for uid, received, payload_blob in conn.execute('SELECT uid,received,payload FROM used'):
             val = json.loads(unseal(self.body_key, 'used', (uid,), payload_blob).decode('utf8'))
             used[uid] = val
             self._used_snap[uid] = (received, hashlib.sha256(dump(val)).digest())
