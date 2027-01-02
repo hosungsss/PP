@@ -34,7 +34,7 @@ jobs:
           PYTHONPATH: .
         run: |
           set -euo pipefail
-          for scenario in window250 window230 fault243 window241 intelligent_test edge2 stream240 google_smoke group163 flows mcpcheck; do
+          for scenario in window251 window250 window230 fault243 window241 intelligent_test edge2 stream240 google_smoke group163 flows mcpcheck; do
             timeout 120 xvfb-run -a python -B "../tests/$scenario.py"
           done
           PP_QA_MODE=drive timeout 120 xvfb-run -a python -B ../tests/flows.py
@@ -49,9 +49,9 @@ jobs:
           export HOME="$(mktemp -d)"
           tar -xzf build/preview/*tar.gz -C "$HOME"
           bash "$HOME/PpalliPpalli-Linux/Install.sh"
-          test -x "$HOME/.local/bin/ppallippalli-250"
+          test -x "$HOME/.local/bin/ppallippalli-251"
           if bash "$HOME/PpalliPpalli-Linux/Install.sh"; then exit 1; fi
-          test -x "$HOME/.local/bin/ppallippalli-250"
+          test -x "$HOME/.local/bin/ppallippalli-251"
       - if: runner.os == 'macOS'
         name: Install Mac in isolated home
         run: |
@@ -60,19 +60,21 @@ jobs:
           export PP_TEST_PYTHON_DIR="$(dirname "$(command -v python3.12)")"
           unzip -q build/preview/*zip -d "$HOME"
           bash "$HOME/PpalliPpalli-Mac/Install.command"
-          test -f "$HOME/Applications/PpalliPpalli-2.5.0/.complete"
+          test -f "$HOME/Applications/PpalliPpalli-2.5.1/.complete"
       - if: runner.os == 'Windows'
         name: Install and remove Windows preview on disposable runner
         shell: pwsh
         run: |
-          $dest = Join-Path $env:LOCALAPPDATA 'Programs\PpalliPpalli250'
+          $dest = Join-Path $env:LOCALAPPDATA 'Programs\PpalliPpalli251'
           if (Test-Path $dest) { throw 'Pre-existing install' }
           $exe = (Get-ChildItem build/preview/*.exe).FullName
           $proc = Start-Process $exe -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest\PpalliPpalli.exe")) {
-            Get-Content "$env:TEMP\PpalliPpalli-250-check.log"
+            Get-Content "$env:TEMP\PpalliPpalli-251-check.log"
             throw 'Install failed'
           }
+          & "$dest\runtime\python.exe" -B -E -s -X utf8 "$dest\endurance251.py" 5
+          if ($LASTEXITCODE -ne 0) { throw 'QA runner failed' }
           $proc = Start-Process "$dest\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or (Test-Path "$dest\PpalliPpalli.exe")) { throw 'Removal failed' }
       - uses: actions/upload-artifact@v6

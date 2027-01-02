@@ -1,5 +1,5 @@
 """Windows desktop client. Local Tk events, no HTTP frontend."""
-import realtime240,view241
+import realtime240,view241,health251
 import premium,workbench,delivery,quick,webchat,fast156,reason160
 import mailbox9,login_center
 import tkinter as tk
@@ -89,16 +89,20 @@ class App(Auto):
   self.h=v.d['history'] or dict(data=[room('첫 대화',AGENTS[:2])],agents=AGENTS.copy())
   self.rooms=self.h['data'];self.agents=self.h['agents']
   import performance250
-  recovered=performance250.recover(self.rooms)
+  recovered=performance250.recover(self.rooms)+delivery.recover_inflight(v.d)
   self.stars=self.h.setdefault('stars',[]);self.folds=self.h.setdefault('expanded',{'all':True})
   self.sound=self.h.setdefault('sound',dict(enabled=True,level=65))
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
+  if getattr(v,'unclean251',False):self.status.set('이전 종료 기록 없음 · 전송 기록을 확인하세요.')
   if recovered:self.status.set(f'중단된 요청 {recovered}건 · 자동 재전송하지 않았습니다.')
   root.after(60000,lambda:performance250.maintain(self))
-  root.title('빨리빨리 2.5.0');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
-  root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
+  root.title('빨리빨리 2.5.1');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  def on_error(typ,err,tb):
+   health251.error(self,'ui')
+   mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
+  root.report_callback_exception=on_error
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
   if root.factor>1:
@@ -157,6 +161,7 @@ class App(Auto):
  def refresh(self):
   clear(self.body);self.heading.config(text=self.tab)
   q=self.query.get().strip().lower()
+  if q and self.tab!='친구' and hasattr(self.v,'expand_all'):self.v.expand_all()
   for k,b in self.nav.items():b.selecticon(k==self.tab)
   fresh=[d for d in self.rooms if self.unread(d)]
   if fresh:
@@ -302,6 +307,7 @@ class App(Auto):
     performance250.advance(self,key)
    if getattr(self,'unlock_url',None):self.unlock_url();self.unlock_url=None
    if error:
+    health251.error(self,'worker')
     self.status.set(str(error) if isinstance(error,LinkError) else '연결 실패 · 경로, 로그인 및 권한 확인')
     if self.dialog and self.dialog.winfo_exists():self.note.set(self.status.get())
     if not getattr(self,'silent',False):mb.showerror('교환 실패',self.status.get(),parent=self.dialog or self.root)
@@ -359,7 +365,7 @@ class App(Auto):
    return items
   def load():
    try:return read_once()
-   except (TimeoutError,ConnectionError):
+   except (TimeoutError,ConnectionError,subprocess.TimeoutExpired):
     # Only retry a read against the immutable request set.
     time.sleep(0.35)
     return read_once()
@@ -368,6 +374,7 @@ class App(Auto):
    if channel=='mail':d['mail_checks']=snap.d.get('mail_checks',{})
    else:self.scan_cursor=cursor
    if snap.d.get('mail_errors'):
+    health251.error(self,'read')
     self.status.set('일부 회신 조회 실패 · 자동 재확인 대기')
     self.nextscan=min(self.nextscan,time.monotonic()+5)
    if snap.d.get('invalid_mail'):self.status.set('회신 보류 · 질문 변경 또는 답변 형식을 확인하세요.')
@@ -759,7 +766,12 @@ class Chat:
  def slide(self,direction):
   if self.edge_id or not self.marks:return
   lo,hi=self.canvas.yview()
-  if direction<0 and (lo>.06 or self.page_start==0):return
+  if direction<0 and lo>.06:return
+  if direction<0 and self.page_start==0:
+   if self.query or self.frozen or not getattr(self.app.v,'remaining',lambda r:0)(self.d):return
+   amount=self.app.v.earlier(self.d)
+   self.page_start+=amount
+   self.page_end+=amount
   if direction>0 and (hi<.94 or self.page_end==len(self.page_rows)):return
   if self.frozen:
    self.pending_edge=direction
@@ -865,7 +877,9 @@ class Chat:
   premium.remember(self)
   for task in (self.edge_id,self.clock_id,self.read_id,self.scroll_id,self.draft_id,self.debounce):
    if task:self.w.after_cancel(task)
-  self.app.save();self.app.windows.pop(id(self.d),None);self.w.destroy();self.app.refresh()
+  self.app.save();self.app.windows.pop(id(self.d),None);self.w.destroy()
+  if hasattr(self.app.v,'trim_saved') and not self.app.busy:self.app.v.trim_saved(self.d)
+  self.app.refresh()
  def menu(self):
   m=tk.Menu(self.w,tearoff=0)
   def pin():
@@ -893,6 +907,7 @@ class Chat:
    self.d['no_history']=not self.d.get('no_history')
    self.app.save();self.render()
   def restart():
+   if hasattr(self.app.v,'earlier'):self.app.v.earlier(self.d,self.app.v.remaining(self.d))
    self.d['memory_start']=len(self.d['list'])
    self.app.save();self.render()
   m.add_command(label='이전 대화 포함하기' if self.d.get('no_history') else '이 방에서 이전 대화 제외',command=memory)
@@ -1032,6 +1047,7 @@ class Chat:
    item=speech(p,t,me,GOLD if me else WHITE,FONT)
    premium.message(self,item,full or t)
    self.bubbles.append(item)
+  if q and hasattr(self.app.v,'earlier'):self.app.v.earlier(self.d,self.app.v.remaining(self.d))
   messages=self.d['list'] if not q else [m for m in self.d['list'] if q.lower() in (m['task']+' '+ ' '.join(r.get('reply') or '' for r in m['targets'])).lower()]
   if q:button(p,'검색 결과 '+str(len(messages))+'건 · 전체 보기',self.reset_search,WHITE).pack(pady=5)
   if not messages and q:label(p,'일치하는 대화가 없습니다.',14,fg='#405268').pack(pady=18)
@@ -1050,6 +1066,11 @@ class Chat:
    button(p,'최신 대화로 돌아가기',self.reset_search,WHITE).pack()
   if start:
    button(p,'이전 메시지 보기',lambda old=messages[max(0,start-self.limit)]:move(old),WHITE).pack()
+  elif not q and getattr(self.app.v,'remaining',lambda r:0)(self.d):
+   def older():
+    count=self.app.v.earlier(self.d)
+    move(messages[max(0,count-self.limit)])
+   button(p,'이전 메시지 보기',older,WHITE).pack()
   last_day=None
   for m in messages[start:end]:
    sent=datetime.fromisoformat(m['at']).astimezone()
@@ -1169,6 +1190,14 @@ class Chat:
   if self.timers and not self.clock_id:workbench.clock(self)
   self.settle()
 def run_app(v):
+ health251.mark(v,'running')
+ try:_run_app(v)
+ except BaseException:
+  health251.mark(v,'failed')
+  raise
+ else:health251.mark(v,'closed')
+
+def _run_app(v):
  premium.dpi()
  root=tk.Tk();app=App(root,v)
  if '--settings' not in sys.argv and not app.h.get('setup150'):
@@ -1180,6 +1209,6 @@ def run_app(v):
 if __name__=='__main__':
  try:
   HOME.mkdir(exist_ok=True,mode=0o700);path=HOME/'Owner.vault'
-  with FileLock(str(path)+'.lock',timeout=0):run_app(storage.open_owner(path))
+  with FileLock(str(path)+'.lock',timeout=0):run_app(storage.open_owner(path,paged=True))
  except Timeout:mb.showinfo('빨리빨리','이미 실행 중입니다. 기존 창에서 설정을 열어 주세요.')
  except Exception as e:mb.showerror('빨리빨리','기기 키 저장소와 설치 파일을 확인하세요. '+type(e).__name__)

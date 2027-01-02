@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'build'/'preview'
-VERSION='2.5.0'
+VERSION='2.5.1'
 
 
 def run(*args,**kwargs):
@@ -28,6 +28,9 @@ def windows():
     stage=OUT/'windows'
     app=stage/'app'
     sources(app)
+    for name in ('soak210.py','soak200.py','endurance251.py'):
+        shutil.copy2(ROOT/'tests'/name,app/name)
+    (app/'Run-72h.cmd').write_text('@echo off\n"%~dp0runtime\\python.exe" -B -E -s -X utf8 "%~dp0endurance251.py" 259200\npause\n',encoding='ascii')
     shutil.copy2(ROOT/'release.nsi',stage)
     (stage/'build').mkdir()
     runtime=app/'runtime'

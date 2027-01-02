@@ -21,10 +21,10 @@ def main():
     with FileLock(str(path)+'.lock',timeout=0):
         new=not path.exists()
         # Owner 프로필은 SQLite WAL 저장소(기존 Owner.vault 자동 마이그레이션 포함)를 사용한다.
-        v=storage.open_owner(path) if who=='Owner' else Vault(path,new=who if new else None)
+        v=storage.open_owner(path,paged=not a.menu) if who=='Owner' else Vault(path,new=who if new else None)
         require(v.d['name']==who)
         if who=='Owner' and not a.menu:
-            print('빨리빨리 2.5.0 · 메신저 실행 중입니다. 이 창을 열어 두세요.',flush=True)
+            print('빨리빨리 2.5.1 · 메신저 실행 중입니다. 이 창을 열어 두세요.',flush=True)
             return launch(v)
         timer=threading.Timer(300,lambda:os._exit(1))
         timer.daemon=True

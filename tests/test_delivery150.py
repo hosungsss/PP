@@ -39,9 +39,9 @@ def test_stream():
     with pytest.raises(ValueError):sessions.streamed_result(proc,counts.append)
 
 def test_updates():
-    for mac,linux,name in [(False,True,'PpalliPpalli-2.5.1-Linux-x86_64.tar.gz'),(True,False,'PpalliPpalli-2.5.1-macOS.zip'),(False,False,'PpalliPpalli-Setup-2.5.1-x64.exe')]:
+    for mac,linux,name in [(False,True,'PpalliPpalli-2.5.2-Linux-x86_64.tar.gz'),(True,False,'PpalliPpalli-2.5.2-macOS.zip'),(False,False,'PpalliPpalli-Setup-2.5.2-x64.exe')]:
         a=dict(id=1,name=name,size=1,digest='sha256:'+'0'*64)
-        r=dict(tag_name='v2.5.1',assets=[a])
+        r=dict(tag_name='v2.5.2',assets=[a])
         assert updater.select(r,mac,linux)==a
         with pytest.raises(ValueError):updater.select(dict(r,prerelease=True),mac,linux)
 
@@ -75,12 +75,12 @@ def test_disconnect_after_write():
             self.count+=1
             raise ConnectionError('ack lost')
     m=Mail()
-    for i in range(100):
+    for i in range(10000):
         pkt=dict(id=secure.new_id(),msg=i)
         with pytest.raises(ConnectionError):automatic.put(m,'inbox',pkt,False)
         automatic.put(m,'inbox',pkt,True)
         with pytest.raises(ValueError):automatic.put(m,'inbox',dict(pkt,msg='conflict'),True)
-    assert m.count==len(m.files)==100
+    assert m.count==len(m.files)==10000
 
 def test_history_excerpt():
     import context
