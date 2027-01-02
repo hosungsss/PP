@@ -93,7 +93,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 2.4.2');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 2.4.3');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -938,24 +938,41 @@ class Chat:
   ctx=context.build(prior,t,turns=turns,budget=budget,agents=agents)
   msg=dict(task=t,at=now(),targets=[dict(agent=a,id=new_id()) for a in (recipients or self.names)])
   if ctx:msg['context']=ctx
-  if self.d.get('pending_image'):
-   msg['image']=self.d.pop('pending_image');workbench.indicator(self)
-  self.d['list'].append(msg)
-  for r in msg['targets']:
-   if recipients and not self.d.get('direct') and quick.mode(self.app,self.d,r['agent'])=='mail':
-    mailbox9.reserve(self.app.v,{'task':t},r,grace=5,defer=True)
-   elif self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
-    mailbox9.reserve(self.app.v,msg,r,grace=5,defer=True)
-   elif self.app.prefs.get(r['agent']):
-    self.app.reserve(msg,r,auto_post=True,defer=True)
-    if not r.get('blocked'):reason160.snapshot(self,r,self.app.adapters.get(r['agent']))
-  self.input.delete('1.0','end');self.input.edit_reset()
-  try:self.app.save()
-  except Exception:
-   self.app.h['paused120']=True
-   self.input.insert('1.0',t)
-   mb.showerror('저장 실패','자동 처리를 멈췄습니다. 질문을 복사한 후 앱을 다시 열고 전송 기록을 확인하세요.',parent=self.w)
+  names=[row['agent'] for row in msg['targets']]
+  ids=[row['id'] for row in msg['targets']]
+  state=self.app.v.d
+  if (len(set(names))!=len(names) or len(set(ids))!=len(ids)
+      or any(uid in state['sent'] or uid in state['used'] for uid in ids)
+      or webchat.inflight(self.app,t,set(names))):
+   mb.showinfo('중복 전송 방지','같은 질문이 처리 중이거나 전송 대상이 중복됩니다.',parent=self.w)
    return 'break'
+  if not webchat.space_ok(self):return 'break'
+  original=self.input.get('1.0','end-1c')
+  if self.d.get('pending_image'):msg['image']=self.d.pop('pending_image')
+  self.d['list'].append(msg)
+  try:
+   for r in msg['targets']:
+    if recipients and not self.d.get('direct') and quick.mode(self.app,self.d,r['agent'])=='mail':
+     mailbox9.reserve(self.app.v,{'task':t},r,grace=5,defer=True)
+    elif self.d.get('direct')==r['agent'] and self.app.mail.get(r['agent']):
+     mailbox9.reserve(self.app.v,msg,r,grace=5,defer=True)
+    elif self.app.prefs.get(r['agent']):
+     self.app.reserve(msg,r,auto_post=True,defer=True)
+     if not r.get('blocked'):reason160.snapshot(self,r,self.app.adapters.get(r['agent']))
+   self.input.delete('1.0','end')
+   self.app.save()
+  except Exception:
+   for uid in ids:state['sent'].pop(uid,None)
+   self.d['list'].pop()
+   if 'image' in msg:self.d['pending_image']=msg['image']
+   self.d['draft']=original
+   self.input.delete('1.0','end')
+   self.input.insert('1.0',original)
+   self.app.h['paused120']=True
+   mb.showerror('저장 실패','새 전송 예약을 취소했습니다. 저장 공간과 전송 기록을 확인하세요.',parent=self.w)
+   return 'break'
+  self.input.edit_reset()
+  if 'image' in msg:workbench.indicator(self)
   reason160.consume(self,msg['targets'])
   self.reset_search();self.app.refresh();return 'break'
  def copy(self,t):

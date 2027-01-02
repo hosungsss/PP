@@ -34,7 +34,7 @@ jobs:
           PYTHONPATH: .
         run: |
           set -euo pipefail
-          for scenario in window230 window241 intelligent_test edge2 stream240 google_smoke group163 flows mcpcheck; do
+          for scenario in window230 fault243 window241 intelligent_test edge2 stream240 google_smoke group163 flows mcpcheck; do
             timeout 120 xvfb-run -a python -B "../tests/$scenario.py"
           done
           PP_QA_MODE=drive timeout 120 xvfb-run -a python -B ../tests/flows.py
@@ -49,9 +49,9 @@ jobs:
           export HOME="$(mktemp -d)"
           tar -xzf build/preview/*tar.gz -C "$HOME"
           bash "$HOME/PpalliPpalli-Linux/Install.sh"
-          test -x "$HOME/.local/bin/ppallippalli-242"
+          test -x "$HOME/.local/bin/ppallippalli-243"
           if bash "$HOME/PpalliPpalli-Linux/Install.sh"; then exit 1; fi
-          test -x "$HOME/.local/bin/ppallippalli-242"
+          test -x "$HOME/.local/bin/ppallippalli-243"
       - if: runner.os == 'macOS'
         name: Install Mac in isolated home
         run: |
@@ -60,17 +60,17 @@ jobs:
           export PP_TEST_PYTHON_DIR="$(dirname "$(command -v python3.12)")"
           unzip -q build/preview/*zip -d "$HOME"
           bash "$HOME/PpalliPpalli-Mac/Install.command"
-          test -f "$HOME/Applications/PpalliPpalli-2.4.2/.complete"
+          test -f "$HOME/Applications/PpalliPpalli-2.4.3/.complete"
       - if: runner.os == 'Windows'
         name: Install and remove Windows preview on disposable runner
         shell: pwsh
         run: |
-          $dest = Join-Path $env:LOCALAPPDATA 'Programs\PpalliPpalli242'
+          $dest = Join-Path $env:LOCALAPPDATA 'Programs\PpalliPpalli243'
           if (Test-Path $dest) { throw 'Pre-existing install' }
           $exe = (Get-ChildItem build/preview/*.exe).FullName
           $proc = Start-Process $exe -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest\PpalliPpalli.exe")) {
-            Get-Content "$env:TEMP\PpalliPpalli-242-check.log"
+            Get-Content "$env:TEMP\PpalliPpalli-243-check.log"
             throw 'Install failed'
           }
           $proc = Start-Process "$dest\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru

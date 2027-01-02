@@ -158,7 +158,23 @@ def reserve_group(v,posts,text):
     return True
 
 
+def space_ok(ch):
+    import shutil
+    from pathlib import Path
+    from tkinter import messagebox
+    path = getattr(ch.app.v,'path',None)
+    if isinstance(path,(str,Path)):
+        try:
+            if shutil.disk_usage(Path(path).parent).free < 8*1024*1024:
+                messagebox.showwarning('저장 공간 부족','여유 공간을 8 MiB 이상 확보한 뒤 다시 보내세요.',parent=ch.w)
+                return False
+        except OSError:
+            pass  # Actual save still gates delivery.
+    return True
+
+
 def send(ch,connected_at=None):
+    if not space_ok(ch):return
     from desktop import now,notify
     app=ch.app
     bindings=ch.d.get('direct154')

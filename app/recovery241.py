@@ -36,7 +36,7 @@ def snapshot(app):
     try:
         expected=json.loads(secure.dump((v.d.get('history') or {}).get('data',[])))
         secure.require(read_history(v,tmp)==expected)
-        target=root/('snapshot-2.4.2-'+secure.new_id()+'.vault')
+        target=root/('snapshot-2.4.3-'+secure.new_id()+'.vault')
         os.replace(tmp,target)
         return target
     finally:
@@ -59,7 +59,7 @@ def show(app,parent):
     w=popup(parent,'백업 미리보기 및 복원','740x530')
     def apply():
         if not all(ch.allow_close() for ch in list(app.windows.values())):return
-        if not messagebox.askyesno('전체 보관함 복원', '현재 상태를 별도 백업하고 선택한 시점의 대화·설정·연결 기록으로 교체합니다. 대기 요청은 취소되고 자동 전달은 일시 정지됩니다. 완료 후 앱이 종료됩니다. 계속할까요?',parent=w,default='no'):return
+        if not messagebox.askyesno('전체 보관함 복원', '현재 상태를 별도 백업하고 선택한 시점의 대화·설정·연결 기록으로 교체합니다. 대기 요청은 취소되고 자동 전달은 일시 정지됩니다. GitHub 평문 전달은 개인·단체방 모두 다시 동의해야 합니다. 완료 후 앱이 종료됩니다. 계속할까요?',parent=w,default='no'):return
         try:restore(app,Path(path),checksum)
         except Exception:return messagebox.showerror('복원 보류','작업이 끝났는지, 백업과 저장 공간이 정상인지 확인하세요.',parent=w)
         try:
@@ -106,6 +106,9 @@ def restore(app,path,expected_digest):
     secure.require(isinstance(history['agents'],list) and history['data'])
     secure.require(all(isinstance(r.get('recipients'),list) and r['recipients'] and isinstance(r.get('name'),str) for r in history['data']))
     history['paused120']=True
+    history['github_readable']={}
+    for room in history['data']:
+        room.pop('group_mail',None)
     # A stale backup cannot establish that an external job never ran.
     for uid,rec in data['sent'].items():
         if uid not in data['used']:
