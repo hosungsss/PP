@@ -62,6 +62,19 @@ for step in range(4):
  click(ch.w,'다음 메시지 보기')
  spin(.1)
 assert ch.marks[-1][0] is items[-1]
+ch.reset_search()
+spin(.2)
+ch.canvas.yview_moveto(0)
+ch.canvas.event_generate('<MouseWheel>',delta=120)
+spin(.25)
+assert ch.page_start==43 and len(ch.marks)==16,ch.page_start
+assert 0<ch.canvas.yview()[0]<1,ch.canvas.yview()
+ch.canvas.yview_moveto(1)
+ch.canvas.event_generate('<MouseWheel>',delta=-120)
+spin(.25)
+assert ch.page_start==51 and len(ch.marks)==16,ch.page_start
+assert not errors
+print('PASS bidirectional wheel, preserved anchor and bounded rows')
 text='# 제목\n```\n1+1\n```\n|a|b|'
 premium.reader(ch,text)
 spin(.1)

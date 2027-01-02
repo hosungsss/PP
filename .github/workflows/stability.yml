@@ -49,9 +49,9 @@ jobs:
           export HOME="$(mktemp -d)"
           tar -xzf build/preview/*tar.gz -C "$HOME"
           bash "$HOME/PpalliPpalli-Linux/Install.sh"
-          test -x "$HOME/.local/bin/ppallippalli-241"
+          test -x "$HOME/.local/bin/ppallippalli-242"
           if bash "$HOME/PpalliPpalli-Linux/Install.sh"; then exit 1; fi
-          test -x "$HOME/.local/bin/ppallippalli-241"
+          test -x "$HOME/.local/bin/ppallippalli-242"
       - if: runner.os == 'macOS'
         name: Install Mac in isolated home
         run: |
@@ -60,17 +60,17 @@ jobs:
           export PP_TEST_PYTHON_DIR="$(dirname "$(command -v python3.12)")"
           unzip -q build/preview/*zip -d "$HOME"
           bash "$HOME/PpalliPpalli-Mac/Install.command"
-          test -f "$HOME/Applications/PpalliPpalli-2.4.1/.complete"
+          test -f "$HOME/Applications/PpalliPpalli-2.4.2/.complete"
       - if: runner.os == 'Windows'
         name: Install and remove Windows preview on disposable runner
         shell: pwsh
         run: |
-          $dest = Join-Path $env:LOCALAPPDATA 'Programs\PpalliPpalli241'
+          $dest = Join-Path $env:LOCALAPPDATA 'Programs\PpalliPpalli242'
           if (Test-Path $dest) { throw 'Pre-existing install' }
           $exe = (Get-ChildItem build/preview/*.exe).FullName
           $proc = Start-Process $exe -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest\PpalliPpalli.exe")) {
-            Get-Content "$env:TEMP\PpalliPpalli-241-check.log"
+            Get-Content "$env:TEMP\PpalliPpalli-242-check.log"
             throw 'Install failed'
           }
           $proc = Start-Process "$dest\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru

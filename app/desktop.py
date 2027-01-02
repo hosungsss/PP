@@ -53,8 +53,13 @@ def scroller(p,bg):
  inner.bind('<Configure>',lambda e:c.configure(scrollregion=c.bbox('all')))
  c.bind('<Configure>',lambda e:c.itemconfigure(obj,width=e.width))
  def wheel(e):
-  if str(e.widget).startswith(str(c)):c.yview_scroll(-1 if e.delta>0 else 1,'units')
- p.winfo_toplevel().bind('<MouseWheel>',wheel,add='+')
+  if not str(e.widget).startswith(str(c)+'.') and e.widget!=c:return
+  direction=-1 if e.num==4 or e.delta>0 else 1
+  c.yview_scroll(direction,'units')
+  if hasattr(c,'edge242'):c.edge242(direction)
+ for event in ('<MouseWheel>','<Button-4>','<Button-5>'):
+  p.winfo_toplevel().bind(event,wheel,add='+')
+ c.bar242=bar
  return c,inner
 def tool(name):return shutil.which(name) or ''
 def notify(sound):
@@ -88,7 +93,7 @@ class App(Auto):
   self.images={a:tk.PhotoImage(file=str(BASE/(a+'.png'))) for a in AGENTS+['rabbit']}
   premium.init(self)
   self.tab='친구';self.status=tk.StringVar(value='친구를 더블클릭하면 채팅창이 열립니다.')
-  root.title('빨리빨리 2.4.1');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
+  root.title('빨리빨리 2.4.2');root.geometry('490x%d'%max(510,min(834,root.winfo_screenheight()-95)));root.minsize(390,510);root.configure(bg=WHITE);icon(root)
   root.report_callback_exception=lambda typ,err,tb:mb.showerror('처리 실패','입력, 연결 상태 또는 저장 권한을 확인하세요.\n'+typ.__name__,parent=root)
   rail=frame(root,'#f4f6fa',width=72);rail.pack(side='left',fill='y');rail.pack_propagate(False)
   frame(root,'#e9edf3',width=1).pack(side='left',fill='y')
@@ -722,10 +727,37 @@ class Chat:
    if not self.frozen:self.follow=float(b)>=.995
    self.schedule_read()
   self.canvas.config(yscrollcommand=scroll)
+  self.edge_id=None
+  self.canvas.edge242=self.slide
+  def drag(*args):
+   before=self.canvas.yview()[0]
+   self.canvas.yview(*args)
+   after=self.canvas.yview()[0]
+   if after!=before:self.slide(1 if after>before else -1)
+  self.canvas.bar242.configure(command=drag)
   self.flow.bind('<Configure>',self.resize,add='+')
   premium.restore(self)
   premium.enable_drop(self)
   self.focus_msg=self.page_msg=None;self.clock_id=None;self.render()
+ def slide(self,direction):
+  if self.frozen or self.edge_id or not self.marks:return
+  lo,hi=self.canvas.yview()
+  if direction<0 and (lo>.06 or self.page_start==0):return
+  if direction>0 and (hi<.94 or self.page_end==len(self.page_rows)):return
+  def shift():
+   self.edge_id=None
+   if self.frozen or not self.marks:return
+   y=self.canvas.canvasy(0)
+   visible=next(((m,b) for m,b in reversed(self.marks) if b.winfo_y()<=y),self.marks[0])
+   key,mark=visible
+   idx=next(i for i,(m,b) in enumerate(self.marks) if m is key)
+   start=view241.shift(self.page_start,len(self.page_rows),idx,direction,self.limit)
+   if start==self.page_start:return
+   self.page_msg=self.page_rows[start] if start+self.limit<len(self.page_rows) else None
+   self.anchor=(key,y-mark.winfo_y())
+   self.frozen=True;self.follow=False
+   self.render()
+  self.edge_id=self.w.after_idle(shift)
  def persist_draft(self):
   self.draft_id=None
   if self.d.get('draft')!=self.input.get('1.0','end-1c'):
@@ -798,7 +830,7 @@ class Chat:
  def close(self):
   if not self.allow_close():return False
   premium.remember(self)
-  for task in (self.clock_id,self.read_id,self.scroll_id,self.draft_id,self.debounce):
+  for task in (self.edge_id,self.clock_id,self.read_id,self.scroll_id,self.draft_id,self.debounce):
    if task:self.w.after_cancel(task)
   self.app.save();self.app.windows.pop(id(self.d),None);self.w.destroy();self.app.refresh()
  def menu(self):
@@ -930,6 +962,7 @@ class Chat:
   if gemini_agent.state()!='configured':return self.app.config('AI 연결','Gemini')
   self.app.worker.start(dict(id=r['id']));self.app.status.set('Gemini 처리 중 · 승인 창을 확인하세요.')
  def render(self,q=None):
+  if self.edge_id:self.w.after_cancel(self.edge_id);self.edge_id=None
   self.quick_bar.config(text=quick.banner(self))
   if q is not None:self.query=q
   q=self.query
@@ -957,6 +990,7 @@ class Chat:
    label(p,'Ctrl + Enter로 전송  ·  Enter로 줄바꿈' if self.d.get('safe_enter') else 'Enter로 요청 작성  ·  Shift + Enter로 줄바꿈',12,fg=GRAY).pack(pady=8)
   if self.focus_msg is not None:self.page_msg=self.focus_msg
   start,end=view241.bounds(messages,self.page_msg,self.limit)
+  self.page_start,self.page_end,self.page_rows=start,end,messages
   def move(target):
    self.page_msg=self.focus_msg=target
    self.follow=False;self.frozen=True;self.anchor=None

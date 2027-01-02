@@ -36,7 +36,7 @@ def snapshot(app):
     try:
         expected=json.loads(secure.dump((v.d.get('history') or {}).get('data',[])))
         secure.require(read_history(v,tmp)==expected)
-        target=root/('snapshot-2.4.1-'+secure.new_id()+'.vault')
+        target=root/('snapshot-2.4.2-'+secure.new_id()+'.vault')
         os.replace(tmp,target)
         return target
     finally:
@@ -50,10 +50,24 @@ def show(app,parent):
     from tkinter.scrolledtext import ScrolledText
     path=filedialog.askopenfilename(parent=parent,title='업데이트 백업 열기',initialdir=app.v.path.parent/'update-backups',filetypes=[('암호화 백업','*.vault')])
     if not path:return
-    try:rooms=read_history(app.v,Path(path))
+    import hashlib
+    try:
+        checksum=hashlib.sha256(Path(path).read_bytes()).digest()
+        rooms=read_history(app.v,Path(path))
+        secure.require(hashlib.sha256(Path(path).read_bytes()).digest()==checksum)
     except Exception:return messagebox.showerror('백업 확인 실패','현재 기기의 같은 보관함에서 저장한 정상 백업이 필요합니다.',parent=parent)
-    w=popup(parent,'대화 복구 · 읽기 전용','740x530')
-    tk.Label(w,text='과거 질문과 답변을 확인하고 필요한 부분을 복사하세요. 기존 설정과 전송 기록은 변경되지 않습니다.').pack()
+    w=popup(parent,'백업 미리보기 및 복원','740x530')
+    def apply():
+        if not all(ch.allow_close() for ch in list(app.windows.values())):return
+        if not messagebox.askyesno('전체 보관함 복원', '현재 상태를 별도 백업하고 선택한 시점의 대화·설정·연결 기록으로 교체합니다. 대기 요청은 취소되고 자동 전달은 일시 정지됩니다. 완료 후 앱이 종료됩니다. 계속할까요?',parent=w,default='no'):return
+        try:restore(app,Path(path),checksum)
+        except Exception:return messagebox.showerror('복원 보류','작업이 끝났는지, 백업과 저장 공간이 정상인지 확인하세요.',parent=w)
+        try:
+            if app.tray:app.tray.close()
+            app.v.close()
+        finally:app.root.destroy()
+    tk.Button(w,text='전체 보관함 복원 후 종료',command=apply).pack(side='bottom',pady=8)
+    tk.Label(w,text='과거 질문과 답변을 확인하고 필요한 부분을 복사하세요. 복원 버튼을 누르기 전에는 읽기 전용입니다.').pack()
     listing=tk.Listbox(w,width=24,exportselection=False)
     listing.pack(side='left',fill='y')
     box=ScrolledText(w,wrap='word',state='disabled')
@@ -71,3 +85,45 @@ def show(app,parent):
         box.config(state='disabled')
         box.yview_moveto(1)
     listing.bind('<<ListboxSelect>>',display)
+
+
+def restore(app,path,expected_digest):
+    """Restore the verified Owner state, with sending suspended. Caller must exit on success."""
+    import storage
+    import hashlib
+    v=app.v
+    secure.require(isinstance(v,storage.Store) and not v.conn.in_transaction)
+    secure.require(not app.busy and not app.installing and not app.worker.child)
+    path=Path(path)
+    secure.require(path.is_file() and not path.is_symlink())
+    raw=path.read_bytes()
+    secure.require(hashlib.sha256(raw).digest()==expected_digest)
+    obj=json.loads(raw)
+    secure.require(obj['header']==v.h)
+    data=json.loads(secure.recover(v.key,obj['blob'],secure.dump(v.h)))
+    secure.require(all(data[k]==v.d[k] for k in ('name','box','sign')) and data['name']=='Owner')
+    history=data['history']
+    secure.require(isinstance(history['agents'],list) and history['data'])
+    secure.require(all(isinstance(r.get('recipients'),list) and r['recipients'] and isinstance(r.get('name'),str) for r in history['data']))
+    history['paused120']=True
+    # A stale backup cannot establish that an external job never ran.
+    for uid,rec in data['sent'].items():
+        if uid not in data['used']:
+            rec.update(stage=None,state='복원 후 전송 취소',due=0)
+            rec.pop('packet',None)
+            rec.pop('failed',None)
+    with tempfile.TemporaryDirectory(dir=v.path.parent,ignore_cleanup_errors=True) as folder:
+        legacy=Path(folder)/'Owner.vault'
+        secure.atomic(legacy,secure.dump(dict(header=v.h,blob=secure.protect(v.key,secure.dump(data),secure.dump(v.h)))))
+        staged=storage.Store.open(storage.store_path(legacy),migrate_from=legacy,prune_on_open=False)
+        try:
+            secure.require(secure.dump(staged.d)==secure.dump(data))
+            secure.require(staged.conn.execute('PRAGMA integrity_check').fetchone()==('ok',))
+            rollback=snapshot(app)
+            if v.conn.in_transaction:raise ValueError('BUSY')
+            def progress(status,remaining,total):
+                if status in (5,6):raise ValueError('BUSY')
+            staged.conn.backup(v.conn,progress=progress)
+        finally:
+            staged.close()
+    return rollback
