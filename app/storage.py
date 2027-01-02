@@ -531,7 +531,7 @@ class Store:
         kind = payload.get('history_kind')
         extra = dict(payload.get('history_extra') or {})
         rooms = {}
-        for rk, pos, name, created, body in conn.execute('SELECT room_key,pos,name,created,body FROM room ORDER BY pos').fetchall():
+        for rk, pos, name, created, body in conn.execute('SELECT room_key,pos,name,created,body FROM room ORDER BY pos'):
             room = json.loads(unseal(self.body_key, 'room', (rk,), body).decode('utf8'))
             room['list'] = []
             rooms[rk] = room
@@ -539,7 +539,7 @@ class Store:
             self._room_sig[rk] = (str(room.get('created', '')), str(room.get('name', '')))
             self._room_snap[rk] = (pos, hashlib.sha256(dump({k: v for k, v in room.items() if k != 'list'})).digest())
         msgs = {}
-        for mid, rk, idx, task, meta in conn.execute('SELECT id,room_key,idx,task,meta FROM message ORDER BY room_key,idx').fetchall():
+        for mid, rk, idx, task, meta in conn.execute('SELECT id,room_key,idx,task,meta FROM message ORDER BY room_key,idx'):
             if rk not in rooms:
                 continue
             m = dict(task=unseal(self.body_key, 'message.task', (rk, idx), task).decode('utf8'), targets=[])
@@ -550,7 +550,7 @@ class Store:
             rooms[rk]['list'].append(m)
             msgs[(rk, idx)] = (mid, m)
             self._msg_snap[(rk, idx)] = (m['task'], hashlib.sha256(dump({k: v for k, v in m.items() if k not in ('task', 'targets')})).digest(), mid)
-        for rk, idx, pos, reply, meta in conn.execute('SELECT room_key,msg_idx,pos,reply,meta FROM target ORDER BY room_key,msg_idx,pos').fetchall():
+        for rk, idx, pos, reply, meta in conn.execute('SELECT room_key,msg_idx,pos,reply,meta FROM target ORDER BY room_key,msg_idx,pos'):
             if (rk, idx) not in msgs:
                 continue
             t = {}
@@ -561,12 +561,12 @@ class Store:
             msgs[(rk, idx)][1]['targets'].append(t)
             self._target_snap[(rk, idx, pos)] = (t.get('reply'), hashlib.sha256(dump({k: v for k, v in t.items() if k != 'reply'})).digest())
         sent = {}
-        for uid, at, payload_blob in conn.execute('SELECT uid,at,payload FROM sent').fetchall():
+        for uid, at, payload_blob in conn.execute('SELECT uid,at,payload FROM sent'):
             rec = json.loads(unseal(self.body_key, 'sent', (uid,), payload_blob).decode('utf8'))
             sent[uid] = rec
             self._sent_snap[uid] = (at, hashlib.sha256(dump(rec)).digest())
         used = {}
-        for uid, received, payload_blob in conn.execute('SELECT uid,received,payload FROM used').fetchall():
+        for uid, received, payload_blob in conn.execute('SELECT uid,received,payload FROM used'):
             val = json.loads(unseal(self.body_key, 'used', (uid,), payload_blob).decode('utf8'))
             used[uid] = val
             self._used_snap[uid] = (received, hashlib.sha256(dump(val)).digest())

@@ -18,8 +18,8 @@ def unique(pairs):
 
 def upgrade(old,new):
     require(isinstance(old,dict))
-    for version in ('080','081','082','090','091','100','110','120','130','131','132','133','140','141','150','151','152','153','154','155','156','160','161','162','163','170','180','190','200','210','220','230','231'):
-        prior=json.loads(json.dumps(new).replace('PpalliPpalli232','PpalliPpalli'+version))
+    for version in ('080','081','082','090','091','100','110','120','130','131','132','133','140','141','150','151','152','153','154','155','156','160','161','162','163','170','180','190','200','210','220','230','231','232','240','241'):
+        prior=json.loads(json.dumps(new).replace('PpalliPpalli242','PpalliPpalli'+version))
         if old==prior and old!=new:return
     raise ValueError('기존 사용자 설정 유지')
 

@@ -32,9 +32,9 @@ def add(files, name, data, mode, root):
 
 
 def check(root):
-    assets = [root / 'PpalliPpalli-Setup-2.3.2-x64.exe',
-              root / 'PpalliPpalli-2.3.2-macOS.zip',
-              root / 'PpalliPpalli-2.3.2-Linux-x86_64.tar.gz']
+    assets = [root / 'PpalliPpalli-Setup-2.4.2-x64.exe',
+              root / 'PpalliPpalli-2.4.2-macOS.zip',
+              root / 'PpalliPpalli-2.4.2-Linux-x86_64.tar.gz']
     with assets[0].open('rb') as f:
         if f.read(2) != b'MZ':
             raise ValueError('invalid Windows executable')

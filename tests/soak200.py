@@ -34,19 +34,37 @@ print('PASS main window',flush=True)
 import time
 import monitor,sys,tracemalloc,gc
 duration=int(sys.argv[1]) if len(sys.argv)>1 else 86400
-assert 0<duration<=86400
+assert 0<duration<=259200
 tracemalloc.start()
 ch=app.direct('GPT')
+cpu_start=time.process_time()
 started=time.monotonic()
 i=0
+last=time.time()
+last_mono=started
+checkpoint=False
+pulse=Path(sys.argv[2]) if len(sys.argv)>2 else None
 while time.monotonic()-started<duration:
  if i%10==0:
   ch.render()
   monitor.stats(app)
  if i%300==0:
   gc.collect()
+  if i:print('CPU seconds',round(time.process_time()-cpu_start,4),flush=True)
+  assert not getattr(app,'visible240',None)
+  if Path('/proc/self/status').is_file():
+   print(next(line for line in Path('/proc/self/status').read_text().splitlines() if line.startswith('VmRSS:')),flush=True)
   print('elapsed_s current_peak_bytes',round(time.monotonic()-started,2),tracemalloc.get_traced_memory(),flush=True)
  root.update()
+ current=time.time()
+ mono=time.monotonic()
+ if not 0<=current-last<=45 or mono-last_mono>45:raise TimeoutError('UI heartbeat interrupted')
+ last=current
+ last_mono=mono
+ if pulse and i%50==0:pulse.touch()
+ if not checkpoint and mono-started>=86400:
+  checkpoint=True
+  print('PASS 24h continuous UI',i,flush=True)
  assert not errors
  i+=1
  time.sleep(.1)

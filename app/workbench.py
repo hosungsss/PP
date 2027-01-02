@@ -28,12 +28,14 @@ def elapsed(rec,now):
     return f'{sec//60}분 {sec%60:02}초' if sec>=60 else f'{sec}초'
 
 def clock(ch):
+    ch.clock_id=None
     now=timestamp()
     for tag,text,rec,uid in ch.timers:
         count=ch.app.live_counts.get(uid)
         progress=f' · {count}자 수신 중' if count else ''
-        if tag.winfo_exists():tag.configure(text=text+progress+'   ·   '+elapsed(rec,now))
-    ch.clock_id=ch.w.after(1000,lambda:clock(ch))
+        current=text.replace('응답 대기','수신 중') if getattr(ch.app,'previews',{}).get(uid) else text
+        if tag.winfo_exists():tag.configure(text=current+progress+'   ·   '+elapsed(rec,now))
+    ch.clock_id=ch.w.after(1000,lambda:clock(ch)) if ch.timers else None
 
 def find(rooms,term):
     words=term.casefold().split()
@@ -41,11 +43,25 @@ def find(rooms,term):
     import heapq
     def hits():
         for room in rooms:
+            remaining=[word for word in words if word not in room['name'].casefold()]
+            if len(remaining)<=1:
+                # Tokens cannot span the space between fields. Stop at the first match.
+                word=remaining[0] if remaining else ''
+                for msg in reversed(room['list']):
+                    if not word or word in msg['task'].casefold() or (
+                            msg.get('image') and word in msg['image'].get('name','').casefold()):
+                        yield room,msg
+                        continue
+                    for r in msg['targets']:
+                        if word in r['agent'].casefold() or word in (r.get('reply') or '').casefold():
+                            yield room,msg
+                            break
+                continue
             for msg in reversed(room['list']):
-                fields=[room['name'],msg['task'],msg.get('image',{}).get('name','')]
+                fields=[msg['task'],msg.get('image',{}).get('name','')]
                 for r in msg['targets']:fields.extend([r['agent'],r.get('reply') or ''])
                 text=' '.join(fields).casefold()
-                if all(word in text for word in words):yield room,msg
+                if all(word in text for word in remaining):yield room,msg
     return heapq.nlargest(100,hits(),key=lambda x:x[1]['at'])
 
 def search(app):

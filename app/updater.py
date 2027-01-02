@@ -5,7 +5,7 @@ from tkinter import messagebox as mb
 from exchange import gh_api,binary
 from secure import require
 REPO='repos/hosungsss/PP/releases/'
-CURRENT=(2,3,2)
+CURRENT=(2,4,2)
 
 def select(rel,mac,linux=False):
     if not rel:return None
@@ -48,7 +48,7 @@ def _download(a):
         except OSError:pass
         raise
 
-def run(w,btn):
+def run(w,btn,app):
     linux=sys.platform.startswith('linux')
     mac=sys.platform=='darwin'
     def job(fn,done,text):
@@ -62,11 +62,20 @@ def run(w,btn):
             if not ok:return mb.showwarning('업데이트','조회 또는 검증 실패 · GitHub 로그인, 네트워크와 정식 릴리스 파일을 확인하세요. 설치하지 않았습니다.',parent=w)
             done(val)
         btn.config(state='disabled',text=text)
-        threading.Thread(target=worker,daemon=True).start();poll()
+        try:threading.Thread(target=worker,daemon=True).start()
+        except RuntimeError:
+            btn.config(state='normal',text='버전 확인')
+            return mb.showerror('업데이트','작업을 시작할 수 없습니다.',parent=w)
+        poll()
     def offer(a):
-        if not a:return mb.showinfo('버전 확인','현재 2.3.2 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
+        if not a:return mb.showinfo('버전 확인','현재 2.4.2 · 설치 가능한 새 정식 버전이 없습니다.',parent=w)
         if not mb.askyesno('업데이트',a['name']+'\nGitHub hosungsss/PP에서 내려받아 SHA-256을 확인할까요?',parent=w):return
         def launch(path):
+            import recovery241
+            if app.busy or app.installing:return mb.showinfo('업데이트','작업을 마친 뒤 다시 시도하세요.',parent=w)
+            if not mb.askyesno('업데이트 준비','설치 전 현재 기기에 암호화 백업을 저장하고 검증합니다. 원래 기기 키가 필요합니다. 계속할까요?',parent=w):return
+            try:recovery241.snapshot(app)
+            except Exception:return mb.showerror('업데이트 보류','백업 저장 또는 검증에 실패했습니다. 설치를 시작하지 않았습니다.',parent=w)
             action='Finder에서 압축 파일을 표시할까요? 압축을 풀고 기존 앱 종료 후 Install.command를 실행하세요.' if mac else '설치 프로그램을 실행할까요? 설치를 진행하기 전에 트레이에서 기존 앱을 종료하세요.'
             if linux:
                 try:verify(path,a)

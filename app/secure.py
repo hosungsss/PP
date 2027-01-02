@@ -25,7 +25,11 @@ def timestamp():
     return int(time.time())
 
 def new_id():
-    return str(uuid.uuid4())
+    # IDs appear in copyable MCP instructions. Never relax screening for user text.
+    for _ in range(16):
+        candidate=str(uuid.uuid4())
+        if not findings(candidate)['high']:return candidate
+    raise ValueError('ID_GENERATION_FAILED')
 
 def valid(x):
     return isinstance(x,str) and re.fullmatch(r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}',x)

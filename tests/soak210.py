@@ -10,7 +10,8 @@ def check(path):
     return last['status']
 
 def run(seconds,path):
-    if not 0<seconds<=86400:raise ValueError('duration')
+    if not 0<seconds<=259200:raise ValueError('duration')
+    pulse=path.with_suffix('.pulse')
     start=time.monotonic()
     with path.open('x',encoding='utf8') as log:
         def emit(status):
@@ -18,17 +19,21 @@ def run(seconds,path):
             log.flush()
             os.fsync(log.fileno())
         emit('RUNNING')
-        with subprocess.Popen([sys.executable,'-B',str(Path(__file__).with_name('soak200.py')),str(seconds)]) as proc:
+        with subprocess.Popen([sys.executable,'-B',str(Path(__file__).with_name('soak200.py')),str(seconds),str(pulse)]) as proc:
             try:
                 while proc.poll() is None:
                     if time.monotonic()-start>seconds+90:raise TimeoutError
                     try:proc.wait(timeout=10)
-                    except subprocess.TimeoutExpired:emit('RUNNING')
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic()-start>45 and (not pulse.exists() or time.time()-pulse.stat().st_mtime>45):
+                            raise TimeoutError('UI heartbeat missing')
+                        emit('RUNNING')
                 if proc.returncode or time.monotonic()-start<seconds:raise RuntimeError('incomplete')
             except BaseException:
                 if proc.poll() is None:proc.kill()
                 emit('FAILED')
                 raise
+        pulse.unlink(missing_ok=True)
         emit('PASS')
 
 if __name__=='__main__':
