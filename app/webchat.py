@@ -24,7 +24,6 @@ def connect(ch):
     note=label(w,'로그인된 계정은 그대로 사용합니다.',12,wraplength=420,fg='#17694e')
     note.config(wraplength=424)
     note.pack(pady=8)
-    result=queue.Queue()
     buttons=[]
     if 'Gemini' in providers(ch):
         label(w,'개인 계정은 Antigravity CLI 설치 후 이 창에서 다시 연결하세요. 기존 Gemini CLI는 지원되는 기업 계정용입니다.',12,wraplength=420).pack(pady=5)
@@ -39,6 +38,7 @@ def connect(ch):
             return note.config(text='Google 공식 설치 안내를 열었습니다. Antigravity CLI 설치 후 로그인 버튼을 다시 누르세요.')
         for b in buttons:b.config(state='disabled')
         note.config(text='계정 확인 중…')
+        result=queue.Queue()
         until=time.monotonic()+180
         def check():
             try:
@@ -48,7 +48,8 @@ def connect(ch):
             except LinkError as err:result.put((None,str(err),'stop'))
             except Exception:result.put((None,'계정 확인 실패','err'))
         def probe():
-            threading.Thread(target=check,daemon=True).start()
+            try:threading.Thread(target=check,daemon=True).start()
+            except RuntimeError:result.put((None,'인증 작업 시작 실패 · 다시 시도하세요.','stop'))
         def stop(msg):
             note.config(text=msg)
             for b in buttons:b.config(state='normal')
@@ -73,6 +74,7 @@ def connect(ch):
                 start(name,True)
             if not ch.app.job(work,done,key=('install',name)):done(False)
         def poll(opened=False):
+            if time.monotonic()>=until:return stop('인증 시간 만료 · 초안을 유지했습니다.')
             try:binding,hint,code=result.get_nowait()
             except queue.Empty:return w.after(70,lambda:poll(opened))
             if not binding:
@@ -92,7 +94,12 @@ def connect(ch):
                 return w.after(850,again)
             if ch.app.h.get('paused120') or not ch.w.winfo_viewable() or ch.input.get('1.0','end-1c')!=draft:
                 return stop('대화 상태가 바뀌어 전송하지 않았습니다. 창을 닫고 다시 시도하세요.')
-            if browser155.pending(name):return stop('인증이 진행 중입니다. 완료 후 다시 연결하세요.')
+            if browser155.pending(name):
+                note.config(text='인증 완료 확인 중…')
+                def recheck():
+                    probe()
+                    poll(True)
+                return w.after(850,recheck)
             reason160.reconcile(ch,binding)
             ch.d['web153']=binding
             ch.app.save()
@@ -213,13 +220,15 @@ def launch(ch,r,binding,text,notify,connected_at=None):
     previews=app.previews
     started=time.monotonic()
     app.__dict__.setdefault("active190",{})[uid]=(name,started)
+    dispatch=[]
     first=[]
     def preview(t):
-        if control.stopped:return
-        if t and not first:first.append(round(time.monotonic()-started,2))
+        if control.stopped or uid not in previews:return
+        if t and not first:first.append(round(time.monotonic()-started,3))
         previews[uid]=t
     preview.control=control
     def work():
+        dispatch.append(round(time.monotonic()-started,3))
         try:return sessions.run(dict(binding,_preview=preview),name,text),None
         except sessions.AuthRequired as e:return None,e
         except LinkError as e:return None,str(e)
@@ -235,6 +244,7 @@ def launch(ch,r,binding,text,notify,connected_at=None):
         if error:error=str(error)
         if control.stopped:answer,error=None,'사용자 중지'
         r['elapsed155']=round(time.monotonic()-started,2)
+        if dispatch:r['dispatch240']=dispatch[0]
         if first:r['first155']=first[0]
         if not error:r['first170']=first[0] if first else r['elapsed155']
         if not error and connected_at is not None:

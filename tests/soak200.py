@@ -34,7 +34,7 @@ print('PASS main window',flush=True)
 import time
 import monitor,sys,tracemalloc,gc
 duration=int(sys.argv[1]) if len(sys.argv)>1 else 86400
-assert 0<duration<=86400
+assert 0<duration<=259200
 tracemalloc.start()
 ch=app.direct('GPT')
 started=time.monotonic()
@@ -45,6 +45,9 @@ while time.monotonic()-started<duration:
   monitor.stats(app)
  if i%300==0:
   gc.collect()
+  assert not getattr(app,'visible240',None)
+  if Path('/proc/self/status').is_file():
+   print(next(line for line in Path('/proc/self/status').read_text().splitlines() if line.startswith('VmRSS:')),flush=True)
   print('elapsed_s current_peak_bytes',round(time.monotonic()-started,2),tracemalloc.get_traced_memory(),flush=True)
  root.update()
  assert not errors

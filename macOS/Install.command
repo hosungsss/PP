@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 src="$PWD"
-dest="$HOME/Applications/PpalliPpalli-2.3.2"
+dest="$HOME/Applications/PpalliPpalli-2.4.0"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 [[ "$(uname)" == Darwin && "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]] || { echo 'macOS 14 이상이 필요합니다.'; exit 1; }
 if [[ -x "$dest/Start.command" && -f "$dest/.complete" ]]; then exec "$dest/Start.command"; fi
@@ -29,7 +29,7 @@ echo '3/4 빨리빨리 설치 중'
 cp -R payload/. "$dest/"
 cd "$dest"
 python3.12 -I -m venv .venv
-.venv/bin/python -I -m pip --isolated install --no-index --only-binary=:all: --find-links "$wheels" cryptography PyNaCl mcp keyring filelock pillow tkinterdnd2
+.venv/bin/python -I -m pip --isolated install --no-index --only-binary=:all: --find-links "$wheels" cryptography PyNaCl mcp keyring filelock pillow tkinterdnd2 pypdf
 echo '4/4 실행 환경 확인 중'
 .venv/bin/python -I -m pip check
 .venv/bin/python -E -s -B -c 'import desktop,components,keyring.backends.macOS,relay_mcp,pypdf,tkinter;tkinter.Tk().destroy()'

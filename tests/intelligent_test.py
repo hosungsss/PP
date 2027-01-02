@@ -97,11 +97,11 @@ with patch.object(mailbox9,'endpoint',return_value='mock'),patch.object(mailbox9
  result=mailbox9.scan(None,data,['x','y'])
 assert data['mail_errors']==['x'] and result[0]['id']=='y'
 print('PASS partial network failure preserves other reply')
-for mac,name in [(False,'PpalliPpalli-Setup-2.3.3-x64.exe'),(True,'PpalliPpalli-2.3.3-macOS.zip')]:
+for mac,name in [(False,'PpalliPpalli-Setup-2.4.1-x64.exe'),(True,'PpalliPpalli-2.4.1-macOS.zip')]:
  asset=dict(name=name,size=3,id=19,digest='sha256:'+hashlib.sha256(b'abc').hexdigest())
- release=dict(tag_name='v2.3.3',assets=[asset])
+ release=dict(tag_name='v2.4.1',assets=[asset])
  assert up.select(release,mac)==asset
- assert up.select(dict(release,tag_name='v2.3.2'),mac) is None
+ assert up.select(dict(release,tag_name='v2.4.0'),mac) is None
  for bad in [dict(release,prerelease=True),dict(release,assets=[dict(asset,name='../bad')]),dict(release,assets=[dict(asset,digest='')])]:
   try:up.select(bad,mac)
   except ValueError:pass

@@ -113,7 +113,7 @@ def codex_models(path,env):
                 if r.get('id')==i:return r['result']
             raise ValueError
         try:
-            send('initialize',dict(clientInfo=dict(name='ppalli',title='PP',version='2.3.2')),1)
+            send('initialize',dict(clientInfo=dict(name='ppalli',title='PP',version='2.4.0')),1)
             send('initialized',{})
             result={}
             cursor=None

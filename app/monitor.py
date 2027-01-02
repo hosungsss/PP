@@ -11,7 +11,7 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'2.3.2','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'2.4.0','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False
@@ -79,7 +79,7 @@ def stats(app):
                         row['connectSamples']+=1
                     if 'first170' in t:
                         heap=recent[t['agent']]
-                        pair=(t.get('time',''),str(t['id']),t['first170'],t.get('elapsed155',-1))
+                        pair=(t.get('time',''),str(t['id']),t['first170'],t.get('elapsed155',-1),t.get('paint240',-1),t.get('dispatch240',-1))
                         if len(heap)<100:heapq.heappush(heap,pair)
                         else:heapq.heappushpop(heap,pair)
                 else:
@@ -96,9 +96,13 @@ def stats(app):
             try:received=int(datetime.fromisoformat(stamp).timestamp())
             except (ValueError,OverflowError,OSError):received=0
             if received>row['last']:row.update(last=received,seconds=elapsed)
-        values=sorted(v for _,_,v,_ in recent[name])
-        ends=sorted(e for _,_,_,e in recent[name] if e>=0)
-        tails=sorted(max(0,round(e-v,2)) for _,_,v,e in recent[name] if e>=0)
+        values=sorted(v for _,_,v,_,_,_ in recent[name])
+        ends=sorted(e for _,_,_,e,_,_ in recent[name] if e>=0)
+        tails=sorted(max(0,round(e-v,2)) for _,_,v,e,_,_ in recent[name] if e>=0)
+        delays=sorted(max(0,round(1000*(p-v))) for _,_,v,_,p,_ in recent[name] if p>=0)
+        starts=sorted(round(1000*d) for _,_,_,_,_,d in recent[name] if d>=0)
+        row.update(displaySamples=len(delays),displayP95ms=delays[(95*len(delays)-1)//100] if delays else None,
+                   dispatchP95ms=starts[(95*len(starts)-1)//100] if starts else None)
         row.update(completedSamples=len(ends),completedP95=ends[(95*len(ends)-1)//100] if ends else None,
                    tailP50=tails[(len(tails)-1)//2] if tails else None)
         row.update(successPct=round(row['directSuccess']*100/count,1) if count else None,
@@ -237,7 +241,9 @@ def show(app):
                 h=login_center.health().get(n,{})
                 sample=f"첫 응답 P50 / P95 {r['firstP50']} / {r['firstP95']}초 ({r['firstSamples']}건)" if r['firstSamples'] else '첫 응답 표본 없음'
                 if r['completedSamples']:
-                    sample+=f" · 완료 P95 {r['completedP95']}초 · 첫 표시 후 중앙값 {r['tailP50']}초"
+                    sample+=f" · 완료 P95 {r['completedP95']}초 · 첫 수신 후 중앙값 {r['tailP50']}초"
+                if r['dispatchP95ms'] is not None:sample+=f" · 작업 시작 P95 {r['dispatchP95ms']}ms"
+                if r['displaySamples']:sample+=f" · 부분 수신→표시 P95 {r['displayP95ms']}ms ({r['displaySamples']}건)"
                 recovery=f"인증 확인 복구 {h.get('recovered',0)}/{h.get('interruptions',0)}"
                 metrics.config(text=f"{n} 직접 응답 성공률 {pct} ({r['directSuccess']}/{r['directCompleted']}) · 연결부터 첫 답변 평균 {delay} · 실패 {reasons}\n{sample} · {recovery}")
             times=f"{r['firstP95']} / {r['completedP95']}" if r['completedSamples'] else '—'
