@@ -11,7 +11,7 @@ from exchange import Exchange
 NAMES=('GPT','Claude','Gemini','피클','뮤즈')
 
 def check(route):
-    result={'version':'2.3.1','os':platform.system(),'tools':{},'login':{}}
+    result={'version':'2.3.2','os':platform.system(),'tools':{},'login':{}}
     for name in components.NAMES:
         try:ok=components.probe(name)[0]
         except Exception:ok=False

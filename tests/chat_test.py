@@ -32,7 +32,7 @@ def fail(t,e,tb):
 root.report_callback_exception=fail
 root.update()
 print('PASS main window',flush=True)
-import time,subprocess
+import time
 def spin(sec=.85):
  until=time.monotonic()+sec
  while time.monotonic()<until:root.update();time.sleep(.012)
@@ -59,7 +59,8 @@ ch.input.focus_force();ch.newest();spin(1.5)
 assert not ch.query and not app.unread(ch.d)
 print('PASS persistent search and jump')
 ch.input.insert('1.0','이 내용을 간단한 표로 만들어 줘.');spin()
-if os.getenv('PP_CAPTURE'):subprocess.run(['import','-window',str(ch.w.winfo_id()),'../preview.png'],check=True)
+from capture232 import capture
+capture(ch.w,'../preview.png')
 ch.send()
 assert not ch.input.get('1.0','end-1c')
 # Tk schedules reflow after idle. Check the final scroll once geometry settles.
