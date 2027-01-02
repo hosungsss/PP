@@ -21,6 +21,9 @@ def run(count=100000):
         start=time.perf_counter()
         v=storage.open_owner(path)
         print('open',time.perf_counter()-start,'FTS',v._fts,flush=True)
+        start=time.perf_counter()
+        assert v.put_draft(v.d['history']['data'][0],'초안')
+        print('draft ms',round((time.perf_counter()-start)*1000,3))
         for q in ('고유표식','질문','없음'):
             start=time.perf_counter()
             hits=v.search(q)

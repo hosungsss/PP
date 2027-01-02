@@ -47,3 +47,25 @@ def test_saved_search(tmp_path,device_store):
         assert not list(perf.saved_rows(v,'없는 질문'))
         assert next(perf.saved_rows(v,''))[1]==1
     v.close()
+
+
+def test_incremental_draft(tmp_path,device_store):
+    import sqlite3
+    import pytest
+    path=tmp_path/'Owner.vault'
+    v=storage.open_owner(path)
+    room=dict(name='chat',draft='before',list=[dict(task='original',targets=[])])
+    assert not v.put_draft(room,'not saved')
+    v.put_history(dict(data=[room]))
+    v.conn.execute("CREATE TEMP TRIGGER fail BEFORE UPDATE ON room BEGIN SELECT RAISE(ABORT,'full'); END")
+    with pytest.raises(sqlite3.IntegrityError):v.put_draft(room,'failed')
+    assert room['draft']=='before'
+    v.conn.execute('DROP TRIGGER fail')
+    assert v.put_draft(room,'after')
+    room['name']='changed'
+    assert not v.put_draft(room,'different')
+    v.close()
+    v=storage.open_owner(path)
+    saved=v.d['history']['data'][0]
+    assert saved['draft']=='after' and saved['name']=='chat' and saved['list'][0]['task']=='original'
+    v.close()

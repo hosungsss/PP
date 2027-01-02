@@ -392,6 +392,26 @@ class Store:
         self._claimed.add(rk)
         return rk
 
+    def put_draft(self, room, text):
+        """Change only the encrypted draft of an existing, synchronized room."""
+        rk = self._room_keys.get(id(room))
+        snapshot = self._room_snap.get(rk)
+        if not snapshot or not isinstance(text,str):return False
+        body = {k:v for k,v in room.items() if k!='list'}
+        if hashlib.sha256(dump(body)).digest()!=snapshot[1]:return False
+        body['draft']=text
+        raw=dump(body)
+        blob=seal(self.body_key,'room',(rk,),raw)
+        # No snapshot mutations until SQLite has committed successfully.
+        require(not self.conn.in_transaction)
+        with self.conn:
+            changed=self.conn.execute('UPDATE room SET body=? WHERE room_key=? AND pos=?',
+                                      (sqlite3.Binary(blob),rk,snapshot[0]))
+            require(changed.rowcount==1)
+        self._room_snap[rk]=(snapshot[0],hashlib.sha256(raw).digest())
+        room['draft']=text
+        return True
+
     def put_history(self, h):
         """Persist the conversation history. Only rooms/messages/targets whose content changed are written."""
         require(isinstance(h, dict) and isinstance(h.get('data'), list))

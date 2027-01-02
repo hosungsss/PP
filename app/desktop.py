@@ -785,8 +785,11 @@ class Chat:
   self.edge_id=self.w.after_idle(shift)
  def persist_draft(self):
   self.draft_id=None
-  if self.d.get('draft')!=self.input.get('1.0','end-1c'):
-   self.app.save();self.app.refresh()
+  text=self.input.get('1.0','end-1c')
+  if self.d.get('draft')!=text:
+   write=getattr(self.app.v,'put_draft',None)
+   if not write or not write(self.d,text):self.app.save()
+   self.app.refresh()
  def schedule_read(self):
   if self.read_id:self.w.after_cancel(self.read_id)
   self.read_id=self.w.after(140,self.visible)
